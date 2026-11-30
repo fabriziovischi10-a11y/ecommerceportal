@@ -352,7 +352,11 @@ async function semaforo(){
     it.push({k:"programadas",g:"Operativo",t:"Programadas de hoy",d:L.length+" recepciones programadas",c:!L.length||!falta.length?"v":hh<12?"g":hh<17?"a":"r",
       m:!L.length?"No hay recepciones programadas hoy":!falta.length?"Todas recibidas":falta.length+" sin llegar: "+(()=>{const c={};falta.forEach(r=>{const p=String(r.proveedor||"—").trim();c[p]=(c[p]||0)+1});const E=Object.entries(c);return E.slice(0,4).map(([p,n])=>p+(n>1?" ×"+n:"")).join(", ")+(E.length>4?"…":"")})()+(hh<12?" · se controla desde las 12 h":""),
       ayuda:"Recepciones del calendario del Parte diario que todavía no figuran como cumplidas. Se marcan solas cuando la recepción se carga en el TMS.",link:[SEM_URL.parte,"Abrir Parte diario"]})}
-  // ---- dibujo ----
+  SEM_LAST={it,ahora};semDibujar();
+}
+let SEM_LAST=null;
+function semDibujar(){
+  if(!SEM_LAST)return;const box=$("sem"),{it,ahora}=SEM_LAST,hm=d=>d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"});
   const orden={r:0,a:1,v:2,g:3};it.sort((a,b)=>orden[a.c]-orden[b.c]);
   const rojos=it.filter(x=>x.c==="r").length,amar=it.filter(x=>x.c==="a").length,abierto=SEM_ABIERTO==null?!!(rojos||amar):SEM_ABIERTO;
   const res=rojos?rojos+" con problema"+(amar?" · "+amar+" para revisar":""):amar?amar+" para revisar":"✓ Todo funcionando";
@@ -361,8 +365,8 @@ async function semaforo(){
     +(abierto?["Técnico","Operativo"].map(g=>{const L=it.filter(x=>x.g===g);return L.length?'<div class="sem-gt">'+g+'</div><div class="sem-g">'+L.map(x=>'<div class="sem-i '+x.c+(SEM_ITEM===x.k?" ab":"")+'" data-semk="'+x.k+'" role="button" tabindex="0"><i></i><div><b>'+esc(x.t)+'</b><span>'+esc(x.m)+'</span><span>'+esc(x.d)+'</span>'
       +(SEM_ITEM===x.k?'<p class="sem-ay">'+esc(x.ayuda||"")+'</p>'+(x.link?'<a class="sem-lk" href="'+esc(x.link[0])+'" target="_blank" rel="noopener">'+esc(x.link[1])+' →</a>':""):"")+'</div></div>').join("")+'</div>':""}).join("")
       +'<div class="sem-ley"><span><i class="v"></i>funciona</span><span><i class="a"></i>para revisar</span><span><i class="r"></i>con problema</span><span><i class="g"></i>todavía no le toca</span> · tocá un ítem para ver qué hacer</div>':"");
-  box.querySelector(".sem-cab").onclick=()=>{SEM_ABIERTO=!abierto;try{localStorage.setItem("sem-abierto",SEM_ABIERTO?"1":"0")}catch(e){}semaforo()};
-  box.querySelectorAll("[data-semk]").forEach(el=>{const f=e=>{if(e.target.closest("a"))return;SEM_ITEM=SEM_ITEM===el.dataset.semk?null:el.dataset.semk;semaforo()};el.onclick=f;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f(e)}}});
+  box.querySelector(".sem-cab").onclick=()=>{SEM_ABIERTO=!abierto;try{localStorage.setItem("sem-abierto",SEM_ABIERTO?"1":"0")}catch(e){}semDibujar()};
+  box.querySelectorAll("[data-semk]").forEach(el=>{const f=e=>{if(e.target.closest("a"))return;SEM_ITEM=SEM_ITEM===el.dataset.semk?null:el.dataset.semk;semDibujar()};el.onclick=f;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f(e)}}});
 }
 
 /* ---------- administración de usuarios (solo administradores) ---------- */
