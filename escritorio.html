@@ -163,6 +163,18 @@ main{max-width:1100px;margin:0 auto;padding:40px 22px 120px}
 .sem-i i{flex:0 0 12px;height:12px;border-radius:50%;margin-top:4px;background:#64748b}
 .sem-i.v i{background:#22c55e;box-shadow:0 0 8px #22c55e88}.sem-i.a i{background:#eab308;box-shadow:0 0 8px #eab30888}.sem-i.r i{background:#ef4444;box-shadow:0 0 8px #ef444488}
 .sem-i b{display:block;font-size:13.5px}.sem-i span{display:block;font-size:12px;opacity:.75;line-height:1.35}
+.sem-i.g i{background:#64748b;box-shadow:none}
+.sem-cab{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.sem-cab b{opacity:.9}.sem-cab small{text-transform:none;letter-spacing:0;opacity:.75;font-size:13px}.sem-fl{margin-left:auto;opacity:.7}
+.sem-cab:focus-visible{outline:2px solid #facc15;outline-offset:4px;border-radius:8px}
+.sem-dot{flex:0 0 12px;height:12px;border-radius:50%}
+.sem-gt{margin:14px 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;opacity:.6}
+.sem-i{cursor:pointer;transition:background .15s}.sem-i:hover,.sem-i.ab{background:rgba(0,0,0,.3)}.sem-i:focus-visible{outline:2px solid #facc15}
+.sem-ay{margin:6px 0 4px;font-size:12px;line-height:1.4;opacity:.9}
+.sem-lk{display:inline-block;font-size:12px;font-weight:700;color:#facc15;text-decoration:none}
+.sem-ley{margin-top:10px;font-size:11.5px;opacity:.65;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.sem-ley span{display:inline-flex;gap:5px;align-items:center}.sem-ley i{width:9px;height:9px;border-radius:50%;display:inline-block;background:#64748b}
+.sem-ley i.v{background:#22c55e}.sem-ley i.a{background:#eab308}.sem-ley i.r{background:#ef4444}
 </style>
 </head>
 <body>
@@ -287,33 +299,70 @@ function pintarAud(){
    Lee los «latidos» que dejan los procesos automáticos: RTDB salud/<clave> {at, ok, msg, okAt} (PC del depósito y
    tareas de WhatsApp) y el GPS de LoJack (TMS hojaruta/datos/gps/flota.at). Verde / amarillo / rojo según la demora.
    La misma regla la usa la tarea «alertas-sistema» que avisa por WhatsApp al grupo REPORTES SISTEMA. */
-const SEM_RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/salud.json";
 function hace(ms){const m=Math.round(ms/60000);if(m<1)return"recién";if(m<60)return"hace "+m+" min";const h=Math.floor(m/60);if(h<48)return"hace "+h+" h"+(m%60&&h<5?" "+(m%60)+" min":"");return"hace "+Math.floor(h/24)+" días"}
 function fechaL(v){if(!v)return null;const d=new Date(v);return isNaN(d)?null:d}
+/* 2026-11-30 (v2): gris = todavía no le toca · compacto si todo está bien · cada ítem con su acción · alertas operativas.
+   Técnico: RTDB salud/<clave> {at, ok, msg, okAt} + TMS hojaruta/datos/gps/flota.at.
+   Operativo (sin lecturas extra de Firestore): RTDB wms_piso (pallets en el piso), tablero/cache/entregas (lo calcula el Parte diario)
+   y recepciones_dep (programadas). Lo técnico cada 1 min; lo operativo cada 10 min. */
+const SEM_BASE="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
+const SEM_URL={parte:"https://fabriziovischi10-a11y.github.io/portal-logistica/",tms:"https://fabriziovischi10-a11y.github.io/ecommerceportal/hoja-de-ruta.html",ge:"https://fabriziovischi10-a11y.github.io/ecommerceportal/entregas/logistica.html"};
+let SEM_OP=null,SEM_OPAT=0,SEM_ABIERTO=null,SEM_ITEM=null;
+try{const v=localStorage.getItem("sem-abierto");SEM_ABIERTO=v==null?null:v==="1"}catch(e){}
+async function semJson(ruta){try{const r=await fetch(SEM_BASE+ruta+".json");return r.ok?await r.json():null}catch(e){return null}}
 async function semaforo(){
   const box=$("sem");box.hidden=false;let S={},gpsAt=null;
-  try{const r=await fetch(SEM_RTDB);S=r.ok?(await r.json())||{}:{}}catch(e){}
+  S=(await semJson("salud"))||{};
   try{const d=await PortalAcceso.db().doc("hojaruta/datos/gps/flota").get();gpsAt=d.exists?d.data().at:null}catch(e){}
-  const ahora=new Date(),hh=ahora.getHours()+ahora.getMinutes()/60,hoy=ahora.toLocaleDateString("en-CA"),habil=hh>=7&&hh<21;
+  if(!SEM_OP||Date.now()-SEM_OPAT>10*60000){const [piso,ent,prog]=await Promise.all([semJson("wms_piso"),semJson("tablero/cache/entregas"),semJson("recepciones_dep")]);SEM_OP={piso,ent,prog};SEM_OPAT=Date.now()}
+  const ahora=new Date(),hh=ahora.getHours()+ahora.getMinutes()/60,hoy=ahora.toLocaleDateString("en-CA"),habil=hh>=7&&hh<21,diaDe=d=>d?d.toLocaleDateString("en-CA"):"";
+  const hm=d=>d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"});
   const it=[];
-  // PC del depósito: corre cada 10 minutos todo el día
-  {const x=S.pc||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity;
-   it.push({t:"PC del depósito",d:"Stock WMS, 3D, picking, etiquetado, piso",c:dt<=25*6e4?"v":dt<=60*6e4?"a":"r",
-     m:ok?"Última vuelta buena "+hace(dt)+(x.ok===false?" · la última falló: "+String(x.msg||"").replace(/^ERROR · /,"").slice(0,90):""):"Sin datos todavía"})}
-  // LoJack: tarea de la PC de oficina
+  // ---- técnico ----
+  {const x=S.pc||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity,err=x.ok===false?String(x.msg||"").replace(/^ERROR · /,""):"";
+   it.push({k:"pc",g:"Técnico",t:"PC del depósito",d:"Stock WMS, 3D, picking, etiquetado, piso",c:dt<=25*6e4?"v":dt<=60*6e4?"a":"r",
+     m:ok?"Última vuelta buena "+hace(dt)+(err?" · la última falló":""):"Sin datos todavía",
+     ayuda:(err?"Último mensaje: «"+err+"». ":"")+"Corre cada 10 minutos en la PC del depósito (Programador de tareas de Windows). Si está en rojo: revisar que esa PC esté prendida y con internet. Un error aislado de «lapso de tiempo» de la API es normal: se resuelve en la vuelta siguiente."})}
   {const g=fechaL(gpsAt),dt=g?ahora-g:Infinity;
-   it.push({t:"LoJack (GPS de la flota)",d:"Tarea de la PC de la oficina",c:!habil?(dt<=12*36e5?"v":"a"):dt<=30*6e4?"v":dt<=120*6e4?"a":"r",m:g?"Actualizado "+hace(dt)+(habil?"":" · fuera de horario"):"Sin datos"})}
-  // WhatsApp diarios
-  const wa=(k,t,hora)=>{const x=S[k]||{},ok=fechaL(x.okAt),hecho=ok&&ok.toLocaleDateString("en-CA")===hoy,toca=hh>=hora;
-    it.push({t,d:"Grupo Programa Descargar",c:x.ok===false&&fechaL(x.at)&&fechaL(x.at).toLocaleDateString("en-CA")===hoy?"r":hecho?"v":toca?"r":"v",
-      m:hecho?"Enviado hoy "+ok.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}):x.ok===false?"Falló: "+String(x.msg||"").slice(0,90):toca?"Hoy no se envió":"Pendiente para más tarde"+(ok?" · último "+ok.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):"")})};
-  wa("wa_hoy","WhatsApp recepciones de hoy",8.75);wa("wa_manana","WhatsApp recepciones de mañana",17.5);
-  // Reporte semanal (lunes 8:30)
-  {const x=S.reporte||{},ok=fechaL(x.okAt),lunes=ahora.getDay()===1,dt=ok?ahora-ok:Infinity;
-   it.push({t:"Reporte semanal",d:"Lunes 8:30 · grupo REPORTES SISTEMA",c:x.ok===false?"r":dt<=8*864e5?"v":(lunes&&hh<9)?"v":"a",m:ok?"Último "+ok.toLocaleDateString("es-AR",{weekday:"short",day:"2-digit",month:"2-digit"}):"Todavía no se envió ninguno"})}
-  const rojos=it.filter(x=>x.c==="r").length,amar=it.filter(x=>x.c==="a").length;
-  box.innerHTML='<h2>Estado del sistema <small>'+(rojos?rojos+" con problema":amar?amar+" demorado":"todo funcionando")+' · '+ahora.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})+'</small></h2><div class="sem-g">'
-    +it.map(x=>'<div class="sem-i '+x.c+'"><i></i><div><b>'+esc(x.t)+'</b><span>'+esc(x.m)+'</span><span>'+esc(x.d)+'</span></div></div>').join("")+'</div>';
+   it.push({k:"lojack",g:"Técnico",t:"LoJack (GPS de la flota)",d:"Tarea de la PC de la oficina",c:!habil?(dt<=12*36e5?"v":"g"):dt<=30*6e4?"v":dt<=120*6e4?"a":"r",m:g?"Actualizado "+hace(dt)+(habil?"":" · fuera de horario"):"Sin datos",
+     ayuda:"La tarea de LoJack corre en la PC de la oficina (Claude › Programadas). Tiene dos pasos: el TMS viejo de Claude y el «PASO EXTRA» del TMS de GitHub. Si está en rojo, abrir la última corrida en esa PC y ver si quedó esperando un permiso o si falta el PASO EXTRA.",
+     link:[SEM_URL.tms+"#gps","Ver GPS en el TMS"]})}
+  const wa=(k,t,hora,hTxt)=>{const x=S[k]||{},ok=fechaL(x.okAt),hecho=ok&&diaDe(ok)===hoy,toca=hh>=hora,fallo=x.ok===false&&diaDe(fechaL(x.at))===hoy;
+    it.push({k,g:"Técnico",t,d:"Grupo Programa Descargar · "+hTxt,c:fallo?"r":hecho?"v":toca?"r":"g",
+      m:fallo?"Falló: "+String(x.msg||"").slice(0,90):hecho?"Enviado hoy "+hm(ok):toca?"Hoy no se envió":"Le toca a las "+hTxt+(ok?" · último "+ok.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):""),
+      ayuda:"Tarea de Claude en la PC del depósito (Claude › Programadas › "+k.replace("wa_","whatsapp-recepciones-")+"). Lee el Parte diario con la cuenta del dueño y manda por el Chrome de WhatsApp. Si falló: abrir la corrida y ver si pidió un permiso, si WhatsApp Web pidió el QR o si el Parte diario no cargó."})};
+  wa("wa_hoy","WhatsApp recepciones de hoy",8.75,"8:15");wa("wa_manana","WhatsApp recepciones de mañana",17.5,"16:45");
+  {const x=S.reporte||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity,lunesYa=ahora.getDay()===1&&hh>=9.5,primero=!ok;
+   it.push({k:"reporte",g:"Técnico",t:"Reporte semanal",d:"Lunes 8:30 · grupo REPORTES SISTEMA",c:x.ok===false?"r":dt<=8*864e5?"v":primero&&!lunesYa?"g":"a",
+     m:ok?"Último "+ok.toLocaleDateString("es-AR",{weekday:"short",day:"2-digit",month:"2-digit"}):"El primero sale el lunes 07/12",
+     ayuda:"Tarea de Claude «reporte-semanal» en la PC del depósito. Arma el resumen de la semana anterior desde el Parte diario y lo manda al grupo REPORTES SISTEMA."})}
+  // ---- operativo ----
+  const O=SEM_OP||{};
+  if(O.piso){const nom={"15":"Dep 15","1":"Dep 1","3":"Dep 3"},cnt={};let t48=0,t24=0;
+    ["15","1","3"].forEach(d=>{const L=Object.values(O.piso[d]||{}),h=p=>(ahora-new Date(p.s))/36e5;const a=L.filter(p=>h(p)>48).length;cnt[d]=a;t48+=a;t24+=L.filter(p=>h(p)>24&&h(p)<=48).length});
+    it.push({k:"piso",g:"Operativo",t:"Pallets sin ubicar en el piso",d:"REBAL1501 · REBAL01 · REBAL02",c:t48>=20?"r":t48||t24>=20?"a":"v",
+      m:t48?t48+" con más de 48 h ("+["15","1","3"].filter(d=>cnt[d]).map(d=>nom[d]+" "+cnt[d]).join(" · ")+")":t24?t24+" con más de 24 h":"Todo lo del piso tiene menos de 24 h",
+      ayuda:"Mercadería recibida que sigue en la ubicación de recepción del WMS sin pasar a su posición. El detalle pallet por pallet está en Parte diario › Recepciones Programadas › «Pallets en el piso de recepción».",link:[SEM_URL.parte,"Abrir Parte diario"]})}
+  if(O.ent&&O.ent.datos&&O.ent.datos.dia){const e=O.ent.datos,esHoy=e.dia===hoy,marc=(e.entregadas||0)+(e.rechazadas||0),tot=e.facturas||0,pend=tot-marc;
+    const c=!tot?"v":esHoy&&hh<18?"g":pend/tot>.5?"r":pend>0?"a":"v",dd=e.dia.slice(8,10)+"/"+e.dia.slice(5,7);
+    it.push({k:"entregas",g:"Operativo",t:"Entregas marcadas en GestiEntrega",d:(esHoy?"Hoy":"Día "+dd)+" · "+(e.rutas||0)+" rutas",c,
+      m:tot?marc+" de "+tot+" facturas marcadas ("+(e.entregadas||0)+" entregadas, "+(e.rechazadas||0)+" rechazadas)"+(c==="g"?" · se controla a las 18 h":""):"Sin facturas cargadas",
+      ayuda:"Los cobradores/choferes tienen que marcar cada factura como entregada o rechazada en GestiEntrega. Si queda sin marcar, no se ve la cobranza ni se puede cerrar la caja. Dato del Tablero general (se actualiza cada 10 minutos cuando alguien abre el Parte diario).",link:[SEM_URL.ge,"Abrir GestiEntrega"]})}
+  if(O.prog){const L=Object.values(O.prog).filter(r=>r&&r.fecha===hoy),falta=L.filter(r=>r.estado!=="Cumplido");
+    it.push({k:"programadas",g:"Operativo",t:"Programadas de hoy",d:L.length+" recepciones programadas",c:!L.length||!falta.length?"v":hh<12?"g":hh<17?"a":"r",
+      m:!L.length?"No hay recepciones programadas hoy":!falta.length?"Todas recibidas":falta.length+" sin llegar: "+falta.slice(0,4).map(r=>r.proveedor).join(", ")+(falta.length>4?"…":"")+(hh<12?" · se controla desde las 12 h":""),
+      ayuda:"Recepciones del calendario del Parte diario que todavía no figuran como cumplidas. Se marcan solas cuando la recepción se carga en el TMS.",link:[SEM_URL.parte,"Abrir Parte diario"]})}
+  // ---- dibujo ----
+  const orden={r:0,a:1,v:2,g:3};it.sort((a,b)=>orden[a.c]-orden[b.c]);
+  const rojos=it.filter(x=>x.c==="r").length,amar=it.filter(x=>x.c==="a").length,abierto=SEM_ABIERTO==null?!!(rojos||amar):SEM_ABIERTO;
+  const res=rojos?rojos+" con problema"+(amar?" · "+amar+" para revisar":""):amar?amar+" para revisar":"✓ Todo funcionando";
+  const col=rojos?"#ef4444":amar?"#eab308":"#22c55e";
+  box.innerHTML='<button type="button" class="sem-cab" aria-expanded="'+abierto+'"><span class="sem-dot" style="background:'+col+';box-shadow:0 0 8px '+col+'88"></span><b>Estado del sistema</b><small>'+res+' · '+hm(ahora)+'</small><span class="sem-fl">'+(abierto?"▴":"▾")+'</span></button>'
+    +(abierto?["Técnico","Operativo"].map(g=>{const L=it.filter(x=>x.g===g);return L.length?'<div class="sem-gt">'+g+'</div><div class="sem-g">'+L.map(x=>'<div class="sem-i '+x.c+(SEM_ITEM===x.k?" ab":"")+'" data-semk="'+x.k+'" role="button" tabindex="0"><i></i><div><b>'+esc(x.t)+'</b><span>'+esc(x.m)+'</span><span>'+esc(x.d)+'</span>'
+      +(SEM_ITEM===x.k?'<p class="sem-ay">'+esc(x.ayuda||"")+'</p>'+(x.link?'<a class="sem-lk" href="'+esc(x.link[0])+'" target="_blank" rel="noopener">'+esc(x.link[1])+' →</a>':""):"")+'</div></div>').join("")+'</div>':""}).join("")
+      +'<div class="sem-ley"><span><i class="v"></i>funciona</span><span><i class="a"></i>para revisar</span><span><i class="r"></i>con problema</span><span><i class="g"></i>todavía no le toca</span> · tocá un ítem para ver qué hacer</div>':"");
+  box.querySelector(".sem-cab").onclick=()=>{SEM_ABIERTO=!abierto;try{localStorage.setItem("sem-abierto",SEM_ABIERTO?"1":"0")}catch(e){}semaforo()};
+  box.querySelectorAll("[data-semk]").forEach(el=>{const f=e=>{if(e.target.closest("a"))return;SEM_ITEM=SEM_ITEM===el.dataset.semk?null:el.dataset.semk;semaforo()};el.onclick=f;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f(e)}}});
 }
 
 /* ---------- administración de usuarios (solo administradores) ---------- */
