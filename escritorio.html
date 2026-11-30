@@ -308,7 +308,7 @@ function fechaL(v){if(!v)return null;const d=new Date(v);return isNaN(d)?null:d}
 const SEM_BASE="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
 const SEM_URL={parte:"https://fabriziovischi10-a11y.github.io/portal-logistica/",tms:"https://fabriziovischi10-a11y.github.io/ecommerceportal/hoja-de-ruta.html",ge:"https://fabriziovischi10-a11y.github.io/ecommerceportal/entregas/logistica.html"};
 let SEM_OP=null,SEM_OPAT=0,SEM_ABIERTO=null,SEM_ITEM=null;
-try{const v=localStorage.getItem("sem-abierto");SEM_ABIERTO=v==null?null:v==="1"}catch(e){}
+try{const v=sessionStorage.getItem("sem-abierto");SEM_ABIERTO=v==null?null:v==="1"}catch(e){}
 async function semJson(ruta){try{const r=await fetch(SEM_BASE+ruta+".json");return r.ok?await r.json():null}catch(e){return null}}
 async function semaforo(){
   const box=$("sem");box.hidden=false;let S={},gpsAt=null;
@@ -365,7 +365,7 @@ function semDibujar(){
     +(abierto?["Técnico","Operativo"].map(g=>{const L=it.filter(x=>x.g===g);return L.length?'<div class="sem-gt">'+g+'</div><div class="sem-g">'+L.map(x=>'<div class="sem-i '+x.c+(SEM_ITEM===x.k?" ab":"")+'" data-semk="'+x.k+'" role="button" tabindex="0"><i></i><div><b>'+esc(x.t)+'</b><span>'+esc(x.m)+'</span><span>'+esc(x.d)+'</span>'
       +(SEM_ITEM===x.k?'<p class="sem-ay">'+esc(x.ayuda||"")+'</p>'+(x.link?'<a class="sem-lk" href="'+esc(x.link[0])+'" target="_blank" rel="noopener">'+esc(x.link[1])+' →</a>':""):"")+'</div></div>').join("")+'</div>':""}).join("")
       +'<div class="sem-ley"><span><i class="v"></i>funciona</span><span><i class="a"></i>para revisar</span><span><i class="r"></i>con problema</span><span><i class="g"></i>todavía no le toca</span> · tocá un ítem para ver qué hacer</div>':"");
-  box.querySelector(".sem-cab").onclick=()=>{SEM_ABIERTO=!abierto;try{localStorage.setItem("sem-abierto",SEM_ABIERTO?"1":"0")}catch(e){}semDibujar()};
+  box.querySelector(".sem-cab").onclick=()=>{SEM_ABIERTO=!abierto;try{sessionStorage.setItem("sem-abierto",SEM_ABIERTO?"1":"0")}catch(e){}semDibujar()};
   box.querySelectorAll("[data-semk]").forEach(el=>{const f=e=>{if(e.target.closest("a"))return;SEM_ITEM=SEM_ITEM===el.dataset.semk?null:el.dataset.semk;semDibujar()};el.onclick=f;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f(e)}}});
 }
 
