@@ -8,6 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="tms" data-conecta="logistica,entregas"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/proveedores-portal.js?v=1"></script>
 <style>
 /* logo original de Portal: letras azules sobre fondo claro, letras blancas en modo oscuro */
 .brand .logo{height:42px;width:auto;display:block}
@@ -2567,6 +2568,15 @@ function formRec(r){
     advLabel:"Más datos del remito",
     after:async F=>{
       if(r)F.elements.firmado.value=r.firmado?"si":"no";
+      // Lista única de proveedores: sugerencias al escribir y aviso si el nombre no está en la lista
+      {const inp=F.elements.proveedor;if(inp&&window.ProvPortal){let dl=document.getElementById("dlProv");if(!dl){dl=document.createElement("datalist");dl.id="dlProv";document.body.appendChild(dl)}
+        dl.innerHTML=ProvPortal.lista().map(p=>'<option value="'+esc(p.nombre)+'">').join("");inp.setAttribute("list","dlProv");inp.setAttribute("autocomplete","off");
+        const h=document.createElement("div");h.className="sub";h.style.marginTop="4px";inp.insertAdjacentElement("afterend",h);
+        const pint=()=>{const v=inp.value.trim();if(!v){h.innerHTML="";return}const c=ProvPortal.canon(v);
+          h.innerHTML=c?(ProvPortal.norm(c.nombre)===ProvPortal.norm(v)?'<span style="color:var(--ok,#16a34a)">✓ Proveedor de la lista</span>':'<span style="color:var(--ok,#16a34a)">✓ Se toma como <b>'+esc(c.nombre)+'</b></span>')
+            :'<span style="color:var(--warn)">No está en la lista de proveedores.</span> <button type="button" class="btn sm ghost" id="provAlta">Agregarlo como proveedor nuevo</button>'};
+        inp.addEventListener("input",pint);inp.addEventListener("change",pint);setTimeout(pint,50);F.__provPint=pint;
+        h.addEventListener("click",async e=>{if(!e.target.closest("#provAlta"))return;try{const p=await ProvPortal.agregar(inp.value,F.elements.cuit&&F.elements.cuit.value);inp.value=p.nombre;toast("Proveedor agregado a la lista");setTimeout(pint,300)}catch(er){toast("No se pudo: "+er.message)}})}}
       const box=$("f_its");const draw=()=>{box.innerHTML='<div class="fsec">Productos recibidos</div>'+recItemsHtml(items);$("rAdd").onclick=()=>{items.push({q:null,u:"",d:"",c:""});draw()}};draw();
       box.addEventListener("input",e=>{const i=e.target.dataset.ri;if(i==null)return;const f=e.target.dataset.rf;items[i][f]=f==="q"?(e.target.value===""?null:Number(e.target.value)):e.target.value});
       box.addEventListener("click",e=>{const b=e.target.closest("[data-rdel]");if(b){items.splice(Number(b.dataset.rdel),1);draw()}});
@@ -2609,7 +2619,7 @@ function formRec(r){
     save:async d=>{
       if(!d.deposito){ferr("Elegí en qué depósito se deja la mercadería.");return false}
       const it=items.filter(i=>i.d||i.c);
-      const data={fecha:d.fecha,deposito:d.deposito,proveedor:d.proveedor,remitoNro:d.remitoNro,cuit:d.cuit,fechaRemito:d.fechaRemito||"",transportista:d.transportista||"",pedido:d.pedido||"",cantTotal:d.cantTotal,pallets:d.pallets,palletTipo:d.palletTipo||"",palletCant:d.palletTipo?(d.palletCant!=null&&d.palletCant!==""?d.palletCant:(d.pallets??null)):null,bultos:d.bultos,firmado:d.firmado==="si",firmaNombre:d.firmaNombre,recibioId:d.recibioId||"",obs:d.obs,items:it,etiquetas:caja?caja.lista().map(x=>x.n):(r&&r.etiquetas)||[],unidades:it.reduce((t,i)=>t+(Number(i.q)||0),0)};
+      const data={fecha:d.fecha,deposito:d.deposito,proveedor:d.proveedor,remitoNro:d.remitoNro,cuit:d.cuit,fechaRemito:d.fechaRemito||"",transportista:d.transportista||"",pedido:d.pedido||"",cantTotal:d.cantTotal,pallets:d.pallets,palletTipo:d.palletTipo||"",palletCant:d.palletTipo?(d.palletCant!=null&&d.palletCant!==""?d.palletCant:(d.pallets??null)):null,bultos:d.bultos,firmado:d.firmado==="si",firmaNombre:d.firmaNombre,recibioId:d.recibioId||"",obs:d.obs,items:it,provId:(window.ProvPortal&&ProvPortal.canon(d.proveedor)||{}).id||"",etiquetas:caja?caja.lista().map(x=>x.n):(r&&r.etiquetas)||[],unidades:it.reduce((t,i)=>t+(Number(i.q)||0),0)};
       if(r){await write("recepciones",r.id,data);return}
       if(fotos.length&&scans.length<fotos.length){scans=[];for(const f of fotos){try{scans.push(await scanify(f))}catch(e){}}}
       const fs=scans.map(c=>canvasJpeg(c,200000));
@@ -3253,7 +3263,7 @@ const INF=[
      return{kpis:kp,cols:[["Fecha","f","t"],["Proveedor","p","t"],["Remito","rem","t"],["Depósito","dep","t"],["Pallets","pal","n"],["Unidades","uni","n"],["Productos","pro","t"],["Firmado","fir","t"],["Recibió","rec","t"],["Transportista","tr","t"]],rows}}
    if(mode==="producto"){const it=R.flatMap(r=>(r.items||[]).map(i=>Object.assign({r},i)));const by=groupBy(it,i=>(i.c||"")+"|"+i.d);const rows=Object.keys(by).map(k=>{const a=by[k];return{c:a[0].c,d:a[0].d,p:[...new Set(a.map(i=>i.r.proveedor))].join(", "),uni:sum(a,i=>i.q),rec:a.length}}).sort((a,b)=>b.uni-a.uni);
      return{kpis:kp,cols:[["Código","c","t"],["Producto","d","t"],["Proveedor","p","t"],["Unidades","uni","n"],["Recepciones","rec","n"]],rows,chart:{lab:"d",val:"uni",t:"Productos más recibidos"}}}
-   const kf={proveedor:r=>r.proveedor||"(sin proveedor)",deposito:r=>r.deposito||"(sin depósito)",dia:r=>r.fecha}[mode];const by=groupBy(R,kf);
+   const kf={proveedor:provNom,deposito:r=>r.deposito||"(sin depósito)",dia:r=>r.fecha}[mode];const by=groupBy(R,kf);
    const rows=Object.keys(by).sort().map(k=>{const a=by[k];return{k:mode==="dia"?fDL(k):k,rec:a.length,pal:sum(a,r=>r.pallets),uni:sum(a,recUnid),sf:a.filter(r=>!r.firmado).length,deps:[...new Set(a.map(r=>r.deposito))].join(", ")}});if(mode!=="dia")rows.sort((a,b)=>b.pal-a.pal||b.rec-a.rec);
    return{kpis:kp,cols:[[{proveedor:"Proveedor",deposito:"Depósito",dia:"Día"}[mode],"k","t"],["Recepciones","rec","n"],["Pallets","pal","n"],["Unidades","uni","n"],["Sin firma","sf","n"],["Depósitos","deps","t"]],rows,chart:{lab:"k",val:"pal",t:"Pallets",noSort:mode==="dia"}}}},
  {id:"deposito",cat:"Depósito",t:"Carga en depósito",d:"Órdenes cargadas por portón, controlador y cargador, con sus novedades",ill:"door",f:["canal"],grp:[["controlador","Por controlador"],["porton","Por portón"],["cargador","Por cargador"]],
@@ -3389,7 +3399,7 @@ const REC_INF=[
    const rows=Object.keys(by).sort().map(k=>{const a=by[k];return{k:mode==="mes"?mesL(k):mode==="semana"?"Sem. "+fD(k):fDL(k),rec:a.length,pal:sum(a,r=>r.pallets),uni:sum(a,recUnid),prov:new Set(a.map(r=>r.proveedor)).size,sf:a.filter(r=>!r.firmado).length}});
    return{kpis:recKp(R),cols:[[{dia:"Día",semana:"Semana",mes:"Mes"}[mode],"k","t"],["Recepciones","rec","n"],["Pallets","pal","n"],["Unidades","uni","n"],["Proveedores","prov","n"],["Sin firma","sf","n"]],rows,chart:{lab:"k",val:"pal",t:"Pallets recibidos",noSort:true,def:"columnas"}}}},
  {id:"rec_prov",cat:"Recepción",t:"Por proveedor",d:"Cuánto recibimos de cada proveedor: remitos, pallets, unidades y sin firma",ill:"box",f:["dep"],
-  run(F){const R=recF(F),by=groupBy(R,r=>r.proveedor||"(sin proveedor)");
+  run(F){const R=recF(F),by=groupBy(R,provNom);
    const rows=Object.keys(by).map(k=>{const a=by[k];return{k,rec:a.length,pal:sum(a,r=>r.pallets),uni:sum(a,recUnid),sf:a.filter(r=>!r.firmado).length,dif:a.filter(recDif).length,deps:[...new Set(a.map(r=>r.deposito))].join(", "),ult:fDL(a.map(r=>r.fecha).sort().pop())}}).sort((a,b)=>b.pal-a.pal||b.rec-a.rec);
    return{kpis:recKp(R),cols:[["Proveedor","k","t"],["Remitos","rec","n"],["Pallets","pal","n"],["Unidades","uni","n"],["Sin firma","sf","n"],["Con diferencia","dif","n"],["Depósitos","deps","t"],["Última entrega","ult","t"]],rows,chart:{lab:"k",val:"pal",t:"Pallets por proveedor"}}}},
  {id:"rec_dep",cat:"Recepción",t:"Por depósito",d:"Cómo se reparte lo recibido entre Depósito 1, Depósito 15 y Parque Logístico",ill:"depot",f:[],
@@ -3546,7 +3556,31 @@ function recSerie(R,campo){const f=campo==="rec"?()=>1:r=>recPal(r),by=groupBy(R
   if(n>=0&&n<=62){const o=[];for(let d=d0;d<=d1;d=addD(d,1))if(new Date(P(d)).getDay()!==0||by[d])o.push({l:fD(d),v:sum(by[d]||[],f)});return o}
   const bm=groupBy(R,r=>r.fecha.slice(0,7));return Object.keys(bm).sort().map(k=>({l:mesL(k),v:sum(bm[k],f)}))}
 /** resumen por proveedor; la frecuencia y la última entrega salen de toda la historia */
-function recProvs(R){const all=groupBy(S.recepciones.filter(r=>r.fecha),r=>r.proveedor||"(sin proveedor)"),by=groupBy(R,r=>r.proveedor||"(sin proveedor)");
+/* nombre oficial del proveedor según la lista única (si no está en la lista, el nombre tal cual se cargó) */
+function provNom(r){const n=String((r&&r.proveedor)||"").trim();if(!n)return"(sin proveedor)";const c=window.ProvPortal&&ProvPortal.canon(n);return c?c.nombre:n}
+function provSinAsignar(){const m={};S.recepciones.forEach(r=>{const n=String(r.proveedor||"").trim();if(n&&!(window.ProvPortal&&ProvPortal.canon(n)))m[n]=(m[n]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
+/* Lista de proveedores: asignar los nombres que no reconoce (alias) o darlos de alta */
+function formProvLista(){
+  if(!window.ProvPortal){toast("No se pudo cargar la lista de proveedores");return}
+  let q="";
+  const draw=()=>{const box=$("f_pl");if(!box)return;const SA=provSinAsignar(),Lp=ProvPortal.lista(),opts='<option value="">Elegí a qué proveedor corresponde…</option>'+Lp.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nombre)+'</option>').join("");
+    const nq=ProvPortal.norm(q),vis=Lp.filter(p=>!nq||ProvPortal.norm(p.nombre+" "+(p.alias||[]).join(" ")+" "+(p.cuit||"")).includes(nq));
+    box.innerHTML=(SA.length?'<div class="fsec">Nombres que no reconoce ('+SA.length+')</div><div class="sub" style="margin:4px 0 8px">Son nombres cargados en remitos (a mano o leídos de la foto) que no coinciden con ningún proveedor. Asignalos y desde ese momento cuentan como ese proveedor en el TMS y en el Parte diario.</div>'
+        +SA.map(([n,c],i)=>'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px"><b style="flex:1;min-width:160px">'+esc(n)+' <span class="mu" style="font-weight:500">· '+pl(c,"remito","remitos")+'</span></b><select data-plsel="'+i+'" style="max-width:260px">'+opts+'</select><button type="button" class="btn sm" data-plasig="'+i+'">Asignar</button><button type="button" class="btn sm ghost" data-plnuevo="'+i+'">Es nuevo</button></div>').join("")
+        :'<div class="fsec">✓ Todos los nombres de los remitos están asignados</div>')
+      +'<div class="fsec" style="margin-top:14px">Proveedores ('+Lp.length+')</div><div style="display:flex;gap:6px;margin:6px 0"><input id="plq" placeholder="Buscar proveedor, alias o CUIT" value="'+esc(q)+'" style="flex:1"><button type="button" class="btn sm" id="pladd">+ Proveedor nuevo</button></div>'
+      +'<div style="max-height:340px;overflow:auto">'+vis.map(p=>'<div style="padding:6px 8px;border-bottom:1px solid var(--line)"><b>'+esc(p.nombre)+'</b>'+(p.cuit?' <span class="mono mu">'+esc(p.cuit)+'</span>':'')+(p.alias&&p.alias.length?'<div class="sub">También: '+p.alias.map(esc).join(" · ")+'</div>':'')+'</div>').join("")+'</div>';
+    box._SA=SA};
+  openForm({title:"Lista de proveedores",color:"c-caja",saveLabel:"Listo",ok:"",fields:[{k:"pl",type:"html",cls:"gdet"}],
+    after:()=>{const box=$("f_pl");draw();const base=ProvPortal.__base||(ProvPortal.__base=ProvPortal.alCambiar);ProvPortal.alCambiar=L=>{draw();if(base)base(L)};
+      box.addEventListener("click",async e=>{const SA=box._SA||[];
+        const a=e.target.closest("[data-plasig]");if(a){const i=+a.dataset.plasig,sel=box.querySelector('[data-plsel="'+i+'"]');if(!sel||!sel.value){toast("Elegí el proveedor");return}
+          try{await ProvPortal.asignarAlias(sel.value,SA[i][0]);toast("Asignado")}catch(er){toast("No se pudo: "+er.message)}return}
+        const nv=e.target.closest("[data-plnuevo]");if(nv){const i=+nv.dataset.plnuevo;try{await ProvPortal.agregar(SA[i][0]);toast("Proveedor agregado")}catch(er){toast("No se pudo: "+er.message)}return}
+        if(e.target.closest("#pladd")){const n=prompt("Nombre del proveedor nuevo (como figura en la planificación):");if(n&&n.trim()){try{await ProvPortal.agregar(n);toast("Proveedor agregado")}catch(er){toast("No se pudo: "+er.message)}}}});
+      box.addEventListener("input",e=>{if(e.target.id==="plq"){q=e.target.value;draw();const i=$("plq");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}})},
+    save:async()=>{}})}
+function recProvs(R){const all=groupBy(S.recepciones.filter(r=>r.fecha),provNom),by=groupBy(R,provNom);
   return Object.keys(by).map(k=>{const a=by[k],h=(all[k]||a).map(r=>r.fecha).sort(),dias=[...new Set(h)],frec=dias.length>1?Math.round((P(dias[dias.length-1])-P(dias[0]))/864e5/(dias.length-1)):null,ult=dias[dias.length-1],desde=Math.round((P(today())-P(ult))/864e5);
     const prob=a.filter(r=>!r.firmado||recDif(r)||(r.obs&&String(r.obs).trim())).length;
     return{k,a,rec:a.length,pal:sum(a,recPal),uni:sum(a,recUnid),prom:a.length?sum(a,recPal)/a.length:0,sf:a.filter(r=>!r.firmado).length,obs:a.filter(r=>r.obs&&String(r.obs).trim()).length,dif:a.filter(recDif).length,
@@ -3587,6 +3621,7 @@ function recDepositos(){const tot=sum(S.recepciones.filter(r=>r.fecha&&(!UI.rec.
 
 function recProveedores(){const L=recProvs(recBase());if(!L.length)return'<div class="none">No hay recepciones en el período.</div>';const atr=L.filter(p=>p.atr);
   return(atr.length?'<div class="banner">'+IC.alert+' <span><b>'+pl(atr.length,"proveedor viene","proveedores vienen")+' más espaciado que de costumbre:</b> '+atr.map(p=>esc(p.k)+" (entrega cada ~"+p.frec+" días, última hace "+p.desde+")").join(" · ")+'</span></div>':"")
+    +(()=>{const n=provSinAsignar().length;return'<div style="display:flex;justify-content:flex-end;margin:0 0 10px"><button type="button" class="btn'+(n?" green":"")+'" data-act="prov-lista">Lista de proveedores'+(n?" · "+n+" nombres sin asignar":"")+'</button></div>'})()
     +'<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-caja)"></span>'+pl(L.length,"proveedor","proveedores")+'</h2><span class="s">'+recPer()+' · tocá uno para ver su detalle</span></div><div class="tw"><table class="wide"><thead><tr><th>Proveedor</th><th class="num">Remitos</th><th class="num">Pallets</th><th class="num">Prom. pallets</th><th class="num">Unidades</th><th>Remitos en orden</th><th class="num">Sin firma</th><th class="num">Con obs.</th><th class="num">Diferencias</th><th>Frecuencia</th><th>Última entrega</th><th>Depósitos</th></tr></thead><tbody>'
     +L.map(p=>'<tr class="ck" data-act="r-prov" data-v="'+esc(p.k)+'"><td><b>'+esc(p.k)+'</b></td><td class="num mono">'+p.rec+'</td><td class="num mono"><b>'+fN(p.pal)+'</b></td><td class="num mono">'+fN(Math.round(p.prom*10)/10)+'</td><td class="num mono">'+fN(p.uni)+'</td><td>'+okChip(p.ok)+'</td><td class="num mono">'+(p.sf||"—")+'</td><td class="num mono">'+(p.obs||"—")+'</td><td class="num mono">'+(p.dif||"—")+'</td><td>'+(p.frec!=null?"cada "+pl(p.frec,"día","días"):'<span class="mu">—</span>')+'</td><td>'+fD(p.ult)+(p.atr?" "+chip("hace "+p.desde+" días","warn"):'<div class="sub">'+(p.desde<=0?"hoy":p.desde===1?"ayer":"hace "+p.desde+" días")+'</div>')+'</td><td>'+p.deps.map(depTag).join(" ")+'</td></tr>').join("")+'</tbody></table></div></section>'
     +'<div class="rgrid">'+rCard("Pallets por proveedor","",rChart(L.slice(0,12).map(p=>({l:p.k,v:p.pal})),"Pallets","barras"))+rCard("Remitos en orden por proveedor","% sin falta de firma, diferencias ni observaciones",rChart(L.filter(p=>p.rec>=1).slice(0,12).map(p=>({l:p.k,v:p.ok})),"% en orden","barras"))+'</div>'}
@@ -3606,7 +3641,7 @@ function recObsLista(){const F=UI.rec,R=recBase().map(r=>({r,p:recProbs(r).filte
       +'<div class="robs-f"><span class="mu">'+(r.recibioId?"Recibió "+esc(persT(r.recibioId)):"Sin responsable cargado")+(r.obsRev?' · revisada'+(r.obsRev.nota?': «'+esc(r.obsRev.nota)+'»':"")+(r.obsRev.at?" el "+fDL(r.obsRev.at.slice(0,10)):""):"")+'</span><span class="pa"><button class="btn sm" data-act="r-ver" data-id="'+r.id+'">Ver remito</button>'+(canWrite?(r.obsRev?'<button class="btn sm ghost" data-act="r-obsno" data-id="'+r.id+'">Volver a pendiente</button>':'<button class="btn sm green" data-act="r-obsok" data-id="'+r.id+'">'+IC.check+'Marcar revisada</button>'):"")+'</span></div></article>'}).join("")+'</div>'}
 
 /* ---- detalle de un proveedor ---- */
-function verProv(k){const all=S.recepciones.filter(r=>(r.proveedor||"(sin proveedor)")===k&&r.fecha),R=recBase().filter(r=>(r.proveedor||"(sin proveedor)")===k),p=recProvs(R.length?R:all)[0];if(!p)return;
+function verProv(k){const all=S.recepciones.filter(r=>provNom(r)===k&&r.fecha),R=recBase().filter(r=>provNom(r)===k),p=recProvs(R.length?R:all)[0];if(!p)return;
   const bm=groupBy(all,r=>r.fecha.slice(0,7)),mes=Object.keys(bm).sort().slice(-12).map(m=>({l:mesL(m),v:sum(bm[m],recPal)}));
   const it=R.flatMap(r=>r.items||[]),bi=groupBy(it,i=>(i.c||"")+"|"+i.d),prods=Object.keys(bi).map(x=>({d:bi[x][0].d,c:bi[x][0].c,q:sum(bi[x],i=>i.q),n:bi[x].length})).sort((a,b)=>b.q-a.q).slice(0,10);
   const obs=all.filter(r=>r.obs&&String(r.obs).trim()).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,8);
@@ -3651,6 +3686,7 @@ Object.assign(GACT,{
     if(k==="7"){UI.rec.desde=addD(t,-6);UI.rec.hasta=""}else if(k==="30"){UI.rec.desde=addD(t,-29);UI.rec.hasta=""}else if(k==="mes"){UI.rec.desde=m0;UI.rec.hasta=""}
     else if(k==="mesant"){const h=addD(m0,-1);UI.rec.desde=h.slice(0,8)+"01";UI.rec.hasta=h}else{UI.rec.desde="";UI.rec.hasta=""}render()},
   "r-prov":el=>verProv(el.dataset.v),
+  "prov-lista":()=>formProvLista(),
   "r-pdf":el=>recPdf(el.dataset.v||""),
   "r-obsok":(el,id)=>{const r=get("recepciones",id);if(!r||!canWrite)return;
     openForm({title:"Marcar como revisada",color:"c-caja",values:{nota:""},ok:"Observación revisada",saveLabel:"Marcar revisada",fields:[{k:"nota",label:"¿Qué se hizo? (opcional)",type:"textarea",full:true,ph:"Ej.: se reclamó al proveedor, nota de crédito pedida, se firmó el remito…"}],
@@ -6370,6 +6406,8 @@ async function conectarFirebase(){
   const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:FIRESTORE_DATABASE_ID});
   const fs=new firebase.firestore.Firestore(app,modular);
   try{fs.settings({experimentalAutoDetectLongPolling:true,ignoreUndefinedProperties:true,merge:true})}catch(e){}
+  // Lista única de proveedores (2026-11-30): hojaruta/datos/proveedores_maestro, compartida con el Parte diario
+  if(window.ProvPortal){ProvPortal.alCambiar=()=>{try{if(typeof S!=="undefined"&&S.recepciones)render()}catch(e){}};ProvPortal.cargar(fs)}
   const api={collection:c=>envolverCol(fs.collection(RAIZ+c)),doc:p=>envolverDoc(fs.doc(RAIZ+p))};
   // para el programa de LoJack de la PC de la oficina: leer pedidos y guardar posiciones con el mismo formato que la base de Claude
   window.ECO={col:c=>fs.collection(c),doc:p=>fs.doc(p)};   // app Ecommerce (colecciones de primer nivel): solo lectura, vista «Entregas Ecommerce · firmas»
