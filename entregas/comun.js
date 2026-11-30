@@ -23,6 +23,9 @@
   var app = firebase.apps.filter(function (a) { return a.name === "entregas"; })[0] || firebase.initializeApp(cfg, "entregas");
   var auth = app.auth();
   var db = app.firestore();
+  // 2026-11-30 · Modo sin señal: los datos quedan guardados en el celular y lo que se carga sin conexión se envía solo al volver la señal
+  // (aunque se recargue la página). acceso-portal.js muestra el aviso «Sin señal».
+  try { db.enablePersistence({ synchronizeTabs: true }).catch(function (e) { console.warn("GestiEntrega: modo sin señal no disponible", e && e.code); }); } catch (e) {}
 
   var params = new URLSearchParams(location.search);
   var PRUEBA = params.get("prueba") === "1" || sessionStorage.getItem("ge_prueba") === "1";
