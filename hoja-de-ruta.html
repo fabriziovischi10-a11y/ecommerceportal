@@ -4269,6 +4269,34 @@ INF.splice(INF.findIndex(r=>r.id==="ordenes")+1,0,{id:"costos",cat:"Operación",
     const rows=X.sort((a,b)=>a.s.fecha.localeCompare(b.s.fecha)||(a.s.nro||0)-(b.s.nro||0)).map(({s,c})=>({n:nro(s),f:fDL(s.fecha),canal:s.canal,cam:camLbl(s.camionId),cho:chofT(s.choferId),dest:destT(s),ks:hayN(s.kmSalida)?Number(s.kmSalida):null,km:Math.round(c.km),gas:c.L[0].m,caja:cajaGasto(s),pers:cat(c,"pers"),fijo:cat(c,"fijo"),mant:cat(c,"km"),otros:cat(c,"extra"),tot:c.tot,val:c.val,pct:c.pct!=null?Math.round(c.pct*10)/10:null,pkm:c.porKm?Math.round(c.porKm):null}));
     return{kpis:kp,cols:[["N°","n","t"],["Fecha","f","t"],["Canal","canal","t"],["Camión","cam","t"],["Chofer","cho","t"],["Destinos","dest","t"],["Odómetro salida","ks","n"],["Km","km","km"],["Gasoil","gas","m"],["Caja chica","caja","m"],["Sueldos","pers","m"],["Amortización, GPS y fijos","fijo","m"],["Mantenimiento","mant","m"],["Otros","otros","m"],["Costo total","tot","m"],["Valor","val","m"],["Costo / valor %","pct","d1"],["$ por km","pkm","m"]],rows,chart:{lab:"n",val:"tot",t:"Costo de cada viaje",noSort:true}}}});
 
+/* ===== LINKS DE SEGUIMIENTO (2026-11-30) =====
+   Un link público por destino (cliente de preventa o sucursal). Las fichas las arma la PC del depósito cada 10 min
+   (depositos-3d/.claude/seguimiento.js) en la RTDB del Parte diario: seguimiento_idx/<salidaId>/<k> = {t,dest,tipo,fecha}.
+   La página pública es ecommerceportal/seguimiento.html?t=<token> (sin login, solo esa ficha, sin importes). */
+const SEG_URL="https://fabriziovischi10-a11y.github.io/ecommerceportal/seguimiento.html?t=";
+const SEG_DB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento_idx/";
+const segMsg=(e,s)=>"Hola"+(e.tipo==="sucursal"?"":" "+e.dest)+"! Podés seguir tu pedido de Portal (orden "+nro(s)+") acá: "+SEG_URL+e.t;
+async function segCopiar(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){prompt("Copiá el link:",t)}}
+function segModal(s){
+  openForm({title:"Links de seguimiento · N° "+nro(s),color:"c-log",wide:true,noSave:true,fields:[{k:"m",type:"html",cls:"cmsg"}],
+    after:async()=>{const box=$("f_m");box.innerHTML='<p class="s">Cargando links…</p>';
+      let L=[];try{const r=await fetch(SEG_DB+encodeURIComponent(s.id)+".json",{cache:"no-store"});if(!r.ok)throw new Error(r.status);L=Object.entries((await r.json())||{}).map(([k,e])=>Object.assign({k},e)).filter(e=>e&&e.t)}
+      catch(e){box.innerHTML='<p class="s">No se pudieron leer los links ('+esc(String(e.message||e))+'). Revisá la conexión.</p>';return}
+      if(!L.length){box.innerHTML='<p class="s">Todavía no hay links para esta orden. Se generan solos cada 10 minutos'+(s.canal==="Preventa"?" (preventa: cuando ya están cargadas las facturas de la zona)":"")+'.</p>';return}
+      L.sort((a,b)=>String(a.dest).localeCompare(String(b.dest)));
+      box.innerHTML='<p class="s" style="margin:0 0 10px">Cada cliente ve solo su pedido: en qué paso está, el camión en el mapa mientras está en viaje y la entrega. Sin importes. El link dura unos 10 días.</p>'
+        +'<div style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto">'
+        +L.map((e,i)=>'<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line,#e3e8f2);border-radius:10px;padding:8px 10px"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.dest)+'</b><small class="s">'+(e.tipo==="sucursal"?"Sucursal":"Cliente")+'</small></span>'
+          +'<a class="btn sm green" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(segMsg(e,s))+'">WhatsApp</a>'
+          +'<button type="button" class="btn sm" data-seg="'+i+'">Copiar</button>'
+          +'<a class="btn sm" target="_blank" rel="noopener" href="'+SEG_URL+e.t+'">Ver</a></div>').join("")+'</div>'
+        +(L.length>1?'<p style="margin:10px 0 0"><button type="button" class="btn sm" data-seg="all">Copiar todos los links</button></p>':"");
+      box.querySelectorAll("[data-seg]").forEach(b=>b.onclick=()=>{const v=b.dataset.seg;if(v==="all")segCopiar(L.map(e=>e.dest+": "+SEG_URL+e.t).join("\n"),"Links copiados");else{const e=L[Number(v)];if(e)segCopiar(segMsg(e,s),"Mensaje con el link copiado")}})}});
+}
+Object.assign(GACT,{
+  "seg":(el,id)=>{const s=get("salidas",id);if(s)segModal(s)}
+});
+
 Object.assign(GACT,{
   "ge-env":(el,id)=>{const s=get("salidas",id);if(!s||!canWrite)return;toast("Enviando a GestiEntrega…");geEnviarYAvisar(s)},
   "salio":(el,id)=>{const s=get("salidas",id);if(s&&canWrite)formSalio(s);else if(!canWrite)toast("Acceso de solo lectura")},
@@ -5339,7 +5367,7 @@ function vjAcc(s){const anul=s.estado==="Anulada";let b="";
   if(canWrite&&!anul){if(porSalir(s))b='<button class="btn sm pri w" data-act="salio" data-id="'+s.id+'">'+IC.truck+'Marcar salida</button>';
     else if(s.estado==="En ruta")b='<button class="btn sm pri w" data-act="volvio" data-id="'+s.id+'">Cerrar viaje</button>';
     else if(s.estado==="Finalizada")b='<button class="btn sm" data-act="nc" data-id="'+s.id+'" title="Notas de crédito de la vuelta">'+IC.up+(ncList(s).length?"NC ("+ncList(s).length+")":"Cargar NC")+'</button><button class="btn sm" data-act="informe" data-id="'+s.id+'">Informe</button>'}
-  return b+dots([{a:"open-hoja",id:s.id,i:"file",t:"Abrir hoja de ruta",d:"N° "+nro(s)},{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar viaje",w:1},{a:"costos",id:s.id,i:"plus",t:"Costos y combustible",w:1}].concat(s.estado==="Finalizada"?[{a:"nc",id:s.id,i:"up",t:"Notas de crédito",d:ncList(s).length?pl(ncList(s).length,"cargada","cargadas")+" · "+fM(ncTot(s)):"",w:1}]:[]).concat(s.canal==="Preventa"&&["En ruta","Finalizada"].includes(s.estado)?[{a:"ge-env",id:s.id,i:"up",t:s.ge&&!s.ge.error?"Reenviar a GestiEntrega":"Enviar a GestiEntrega",d:s.ge?(s.ge.error?"falló: reintentar":pl(s.ge.facturas||0,"factura","facturas")+" · "+fDL(String(s.ge.at).slice(0,10))):"",w:1}]:[]).concat([{a:"informe",id:s.id,i:"file",t:"Informe del viaje"},
+  return b+dots([{a:"open-hoja",id:s.id,i:"file",t:"Abrir hoja de ruta",d:"N° "+nro(s)},{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar viaje",w:1},{a:"seg",id:s.id,i:"up",t:"Links de seguimiento",d:"Para mandar a cada cliente por WhatsApp"},{a:"costos",id:s.id,i:"plus",t:"Costos y combustible",w:1}].concat(s.estado==="Finalizada"?[{a:"nc",id:s.id,i:"up",t:"Notas de crédito",d:ncList(s).length?pl(ncList(s).length,"cargada","cargadas")+" · "+fM(ncTot(s)):"",w:1}]:[]).concat(s.canal==="Preventa"&&["En ruta","Finalizada"].includes(s.estado)?[{a:"ge-env",id:s.id,i:"up",t:s.ge&&!s.ge.error?"Reenviar a GestiEntrega":"Enviar a GestiEntrega",d:s.ge?(s.ge.error?"falló: reintentar":pl(s.ge.facturas||0,"factura","facturas")+" · "+fDL(String(s.ge.at).slice(0,10))):"",w:1}]:[]).concat([{a:"informe",id:s.id,i:"file",t:"Informe del viaje"},
     {a:"nov-sal",id:s.id,i:"alert",t:"Registrar novedad",w:1},"-",{a:"anular",id:s.id,i:"pause",t:"Anular",dng:1,w:1},{a:"del-x",v:"salida",id:s.id,i:"trash",t:"Eliminar",dng:1,w:1}]))}
 VIEWS.viajes=function(){const V=UI.vj,q=(V.q||"").trim(),inR=f=>(!V.desde||f>=V.desde)&&(!V.hasta||f<=V.hasta);
   /* van a Viajes desde que se graba la hoja de ruta: Por salir → En viaje → Volvieron */
