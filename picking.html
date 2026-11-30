@@ -318,7 +318,7 @@ const fN=n=>Number(n||0).toLocaleString("es-AR");
 let OFF=0;   // diferencia con el reloj del servidor (.info/serverTimeOffset): así todos los teléfonos miden igual
 const ahora=()=>new Date(Date.now()+OFF).toISOString();
 const pl=(n,a,b)=>fN(n)+" "+(Number(n)===1?a:b);
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(k==="pk-yo")try{window.PortalAcceso&&PortalAcceso.persona&&PortalAcceso.persona(v&&v.nombre)}catch(e){}/* auditoría 2026-11-30 */},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const keyDe=c=>String(c==null?"":c).trim().replace(/[.#$\[\]\/]/g,"_");
 const normCod=s=>String(s==null?"":s).replace(/\s+/g,"").replace(/^0+/,"").toUpperCase();
 const fFecha=f=>{if(!f)return"";const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(f);return m?m[3]+"/"+m[2]:f};
