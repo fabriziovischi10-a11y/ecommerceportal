@@ -332,8 +332,8 @@ async function semaforo(){
       m:fallo?"Falló: "+String(x.msg||"").slice(0,90):hecho?"Enviado hoy "+hm(ok):toca?"Hoy no se envió":"Le toca a las "+hTxt+(ok?" · último "+ok.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):""),
       ayuda:"Tarea de Claude en la PC del depósito (Claude › Programadas › "+k.replace("wa_","whatsapp-recepciones-")+"). Lee el Parte diario con la cuenta del dueño y manda por el Chrome de WhatsApp. Si falló: abrir la corrida y ver si pidió un permiso, si WhatsApp Web pidió el QR o si el Parte diario no cargó."})};
   wa("wa_hoy","WhatsApp recepciones de hoy",8.75,"8:15");wa("wa_manana","WhatsApp recepciones de mañana",17.5,"16:45");
-  {const x=S.reporte||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity,lunesYa=ahora.getDay()===1&&hh>=9.5,primero=!ok;
-   it.push({k:"reporte",g:"Técnico",t:"Reporte semanal",d:"Lunes 8:30 · grupo REPORTES SISTEMA",c:x.ok===false?"r":dt<=8*864e5?"v":primero&&!lunesYa?"g":"a",
+  {const x=S.reporte||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity,primero=!ok;
+   it.push({k:"reporte",g:"Técnico",t:"Reporte semanal",d:"Lunes 8:30 · grupo REPORTES SISTEMA",c:x.ok===false?"r":dt<=8*864e5?"v":primero&&ahora<new Date("2026-12-07T09:30:00")?"g":"a",
      m:ok?"Último "+ok.toLocaleDateString("es-AR",{weekday:"short",day:"2-digit",month:"2-digit"}):"El primero sale el lunes 07/12",
      ayuda:"Tarea de Claude «reporte-semanal» en la PC del depósito. Arma el resumen de la semana anterior desde el Parte diario y lo manda al grupo REPORTES SISTEMA."})}
   // ---- operativo ----
@@ -350,7 +350,7 @@ async function semaforo(){
       ayuda:"Los cobradores/choferes tienen que marcar cada factura como entregada o rechazada en GestiEntrega. Si queda sin marcar, no se ve la cobranza ni se puede cerrar la caja. Dato del Tablero general (se actualiza cada 10 minutos cuando alguien abre el Parte diario).",link:[SEM_URL.ge,"Abrir GestiEntrega"]})}
   if(O.prog){const L=Object.values(O.prog).filter(r=>r&&r.fecha===hoy),falta=L.filter(r=>r.estado!=="Cumplido");
     it.push({k:"programadas",g:"Operativo",t:"Programadas de hoy",d:L.length+" recepciones programadas",c:!L.length||!falta.length?"v":hh<12?"g":hh<17?"a":"r",
-      m:!L.length?"No hay recepciones programadas hoy":!falta.length?"Todas recibidas":falta.length+" sin llegar: "+falta.slice(0,4).map(r=>r.proveedor).join(", ")+(falta.length>4?"…":"")+(hh<12?" · se controla desde las 12 h":""),
+      m:!L.length?"No hay recepciones programadas hoy":!falta.length?"Todas recibidas":falta.length+" sin llegar: "+(()=>{const c={};falta.forEach(r=>{const p=String(r.proveedor||"—").trim();c[p]=(c[p]||0)+1});const E=Object.entries(c);return E.slice(0,4).map(([p,n])=>p+(n>1?" ×"+n:"")).join(", ")+(E.length>4?"…":"")})()+(hh<12?" · se controla desde las 12 h":""),
       ayuda:"Recepciones del calendario del Parte diario que todavía no figuran como cumplidas. Se marcan solas cuando la recepción se carga en el TMS.",link:[SEM_URL.parte,"Abrir Parte diario"]})}
   // ---- dibujo ----
   const orden={r:0,a:1,v:2,g:3};it.sort((a,b)=>orden[a.c]-orden[b.c]);
