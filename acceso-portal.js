@@ -235,6 +235,73 @@
   parcheRTDB();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", parcheRTDB);
 
+  /* ---------- 2026-11-30 · Registro de quién hizo qué (auditoría) ----------
+     Cada alta, cambio o borrado que una app hace en las bases (Firestore del TMS/Ecommerce, RTDB del Parte diario/Picking,
+     GestiEntrega) deja un renglón en Firestore auditoria/<aaaa-mm-dd>/e/<auto> = { t, mail, quien, app, op, base, ruta }.
+     «quien» = nombre elegido adentro de la app cuando la cuenta es compartida (las apps lo informan con PortalAcceso.persona()).
+     Para no gastar cupo: los borrados se anotan siempre; los cambios, uno por ruta cada 5 minutos; tope 300 por página abierta.
+     No se anotan las rutas automáticas (GPS, tablero, salud, WMS, la propia auditoría). */
+  var AUD = { n: 0, ult: {}, persona: "" };
+  try { AUD.persona = localStorage.getItem("pa-persona") || ""; } catch (e) {}
+  var AUD_SALTAR = /^(auditoria|hojaruta\/datos\/(gps|gps_req|gps_idx|mapas)|tablero|salud|wms_|depositos3d|\.info|presencia|torre_usuarios\/[^/]+$)/;
+  function anotar(op, base, ruta) {
+    try {
+      ruta = String(ruta || "").replace(/^\/+/, "");
+      if (!ruta || AUD_SALTAR.test(ruta) || AUD.n >= 300) return;
+      var d = PortalAcceso.actual; if (!d || !d.mail) return;
+      var clave = op + "|" + base + "|" + ruta, ahora = Date.now();
+      if (op !== "borrar" && AUD.ult[clave] && ahora - AUD.ult[clave] < 300000) return;
+      AUD.ult[clave] = ahora; AUD.n++;
+      var t = new Date(), dia = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
+      AUD.escribiendo = true;
+      db().collection("auditoria").doc(dia).collection("e").add({ t: t.toISOString(), mail: d.mail, quien: AUD.persona || "", app: APP, op: op, base: base, ruta: ruta.slice(0, 300) })
+        .catch(function () {});
+      AUD.escribiendo = false;
+    } catch (e) { AUD.escribiendo = false; }
+  }
+  function parcheAuditoria() {
+    try {
+      var FD = firebase.firestore && firebase.firestore.DocumentReference && firebase.firestore.DocumentReference.prototype;
+      var FC = firebase.firestore && firebase.firestore.CollectionReference && firebase.firestore.CollectionReference.prototype;
+      if (FD && !FD.__paAud) {
+        FD.__paAud = true;
+        var base = function (r) { try { return r.firestore.app.options.projectId; } catch (e) { return ""; } };
+        [["set", "guardar"], ["update", "cambiar"], ["delete", "borrar"]].forEach(function (p) {
+          var orig = FD[p[0]]; if (!orig) return;
+          FD[p[0]] = function () { if (!AUD.escribiendo) anotar(p[1], base(this), this.path); return orig.apply(this, arguments); };
+        });
+        if (FC && FC.add) { var origAdd = FC.add; FC.add = function () { if (!AUD.escribiendo && !/^auditoria\//.test(this.path)) anotar("alta", base(this), this.path); return origAdd.apply(this, arguments); }; }
+      }
+      var RP = firebase.database && firebase.database.Reference && firebase.database.Reference.prototype;
+      if (RP && !RP.__paAud) {
+        RP.__paAud = true;
+        var rutaR = function (r) { try { return decodeURIComponent(new URL(r.toString()).pathname); } catch (e) { return ""; } };
+        var baseR = function (r) { try { return r.database.app.options.projectId + " (RTDB)"; } catch (e) { return "RTDB"; } };
+        [["set", "guardar"], ["update", "cambiar"], ["remove", "borrar"]].forEach(function (p) {
+          var orig = RP[p[0]]; if (!orig) return;
+          RP[p[0]] = function (v) { anotar(p[0] === "set" && v === null ? "borrar" : p[1], baseR(this), rutaR(this)); return orig.apply(this, arguments); };
+        });
+        var origPush = RP.push; if (origPush) RP.push = function (v) { if (v !== undefined) anotar("alta", baseR(this), rutaR(this)); return origPush.apply(this, arguments); };
+      }
+    } catch (e) { console.warn("PortalAcceso: sin auditoría", e); }
+  }
+  parcheAuditoria();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", parcheAuditoria);
+
+  /* ---------- 2026-11-30 · Sin señal ----------
+     Aviso fijo abajo cuando el equipo se queda sin conexión: lo que se carga queda en el equipo y se envía solo al volver
+     la señal (Firestore lo guarda aunque se recargue; en el Parte diario/Picking NO hay que recargar ni cerrar la página). */
+  function avisoRed() {
+    var b = document.getElementById("pa-red");
+    if (!b) { b = document.createElement("div"); b.id = "pa-red"; b.setAttribute("role", "status");
+      b.style.cssText = "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;max-width:92vw;padding:10px 16px;border-radius:12px;font:600 13.5px system-ui,sans-serif;box-shadow:0 6px 24px #0006;text-align:center;transition:opacity .3s";
+      (document.body || document.documentElement).appendChild(b); }
+    if (navigator.onLine) { b.style.background = "#16a34a"; b.style.color = "#fff"; b.textContent = "Conexión recuperada · enviando lo que quedó pendiente…"; b.style.opacity = "1"; clearTimeout(b._t); b._t = setTimeout(function () { b.style.opacity = "0"; setTimeout(function () { if (navigator.onLine) b.remove(); }, 400); }, 4000); }
+    else { b.style.background = "#b45309"; b.style.color = "#fff"; b.textContent = "Sin señal · podés seguir cargando: se envía solo cuando vuelva la conexión. No cierres ni recargues la página."; b.style.opacity = "1"; clearTimeout(b._t); }
+  }
+  window.addEventListener("offline", avisoRed);
+  window.addEventListener("online", function () { if (document.getElementById("pa-red")) avisoRed(); });
+
   try {
     var fetchOrig = window.fetch;
     if (fetchOrig && !fetchOrig.__pa) {
@@ -279,6 +346,8 @@
   window.PortalAcceso = {
     APP: APP, APPS: APPS, ADMINS: ADMINS, TORRE: TORRE, nombreApp: nombreApp,
     listo: listo, app: app, auth: auth, db: db, esAdmin: esAdmin, actual: null, alCambiar: null,
-    salir: function () { return auth.signOut().then(function () { location.reload(); }); }, pasarSesion: pasarSesion, conectar: conectarExtra, extra: EXTRA
+    salir: function () { return auth.signOut().then(function () { location.reload(); }); }, pasarSesion: pasarSesion, conectar: conectarExtra, extra: EXTRA,
+    /* nombre de la persona que usa una cuenta compartida (Pikeadores, Ecommerce…): queda en la auditoría */
+    persona: function (n) { AUD.persona = String(n || "").trim(); try { localStorage.setItem("pa-persona", AUD.persona); } catch (e) {} }
   };
 })();
