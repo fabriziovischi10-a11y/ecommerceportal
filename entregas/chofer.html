@@ -879,6 +879,7 @@
     verTodos: function () { S.verTodos = !S.verTodos; document.getElementById("listaChoferes").innerHTML = listaChoferes(); },
     chofer: function (b) {
       S.driver = C.drivers.filter(function (d) { return d.id === Number(b.dataset.id); })[0] || null;
+      try { if (S.driver && window.PortalAcceso && PortalAcceso.persona) PortalAcceso.persona(S.driver.name); } catch (e) {} // auditoría: quién usa la cuenta compartida
       S.route = null; S.client = null; S.buscarZona = "";
       cargarYMostrarChofer(true);
     },
