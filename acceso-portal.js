@@ -247,6 +247,7 @@
   function anotar(op, base, ruta) {
     try {
       ruta = String(ruta || "").replace(/^\/+/, "");
+      ruta = ruta.split("/").slice(0, 4).join("/"); // hasta 4 niveles (p. ej. picking/pedidos/<id>/pasillos): menos renglones
       if (!ruta || AUD_SALTAR.test(ruta) || AUD.n >= 300) return;
       var d = PortalAcceso.actual; if (!d || !d.mail) return;
       var clave = op + "|" + base + "|" + ruta, ahora = Date.now();
