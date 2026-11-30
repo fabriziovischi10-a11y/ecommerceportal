@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3D">
+<meta name="robots" content="noindex">
+<title>Seguimiento de pedido · Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<!-- Link de seguimiento (2026-11-30). Página pública: lee SOLO la ficha seguimiento/<token> de la RTDB del Parte diario.
+     La ficha la arma depositos-3d/.claude/seguimiento.js cada 10 minutos (sin importes ni datos de otros clientes). -->
+<style>
+:root{--noche:#0B1B3D;--noche2:#132a57;--card:#ffffff;--tx:#14213d;--tx2:#5b6782;--linea:#e3e8f2;--amarillo:#FFD100;--ok:#16a34a;--warn:#d97706;--info:#2563eb;--mute:#94a3b8}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#eef2f8;color:var(--tx);font:16px/1.45 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+header{background:var(--noche);color:#fff;padding:18px 16px 64px;position:relative}
+header .fr{position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#e30613 0 25%,#FFD100 25% 50%,#00a650 50% 75%,#0072bc 75%)}
+.wrap{max-width:560px;margin:0 auto}
+.top{display:flex;align-items:center;gap:12px}
+.top img{height:34px}
+.top span{font:700 13px/1 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--amarillo)}
+main{padding:0 16px 32px;margin-top:-48px}
+.card{background:var(--card);border-radius:16px;box-shadow:0 6px 24px rgba(11,27,61,.10);padding:20px;margin-bottom:14px}
+h1{font:800 22px/1.2 Montserrat,sans-serif;margin:0 0 6px;word-break:break-word}
+.meta{color:var(--tx2);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:12px;background:#f1f4fa;border:1px solid var(--linea);border-radius:999px;padding:3px 9px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.estado{display:flex;align-items:center;gap:14px}
+.estado .ic{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:24px}
+.estado b{display:block;font:800 19px/1.2 Montserrat,sans-serif}
+.estado small{color:var(--tx2);font-size:14px}
+ol{list-style:none;margin:4px 0 0;padding:0}
+li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:start;position:relative;padding:0 0 18px}
+li:last-child{padding-bottom:0}
+li:not(:last-child)::before{content:"";position:absolute;left:13px;top:26px;bottom:2px;width:2px;background:var(--linea)}
+li.hecho:not(:last-child)::before{background:var(--ok)}
+.pt{width:28px;height:28px;border-radius:50%;border:2px solid var(--linea);background:#fff;display:grid;place-items:center;font-size:14px;color:#fff}
+li.hecho .pt{background:var(--ok);border-color:var(--ok)}
+li.ahora .pt{border-color:var(--info);box-shadow:0 0 0 4px rgba(37,99,235,.15)}
+li.ahora .pt::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--info)}
+li.alerta .pt{background:var(--warn);border-color:var(--warn)}
+.ln b{display:block;font-weight:600;font-size:15px}
+.ln small{color:var(--tx2);font-size:13px}
+li:not(.hecho):not(.ahora):not(.alerta) .ln b{color:var(--mute);font-weight:500}
+.hr{color:var(--tx2);font-size:13px;font-variant-numeric:tabular-nums;padding-top:4px;white-space:nowrap}
+#mapa{height:260px;border-radius:12px;margin-top:12px;z-index:0}
+.aviso{background:#f6f8fc;border:1px dashed var(--linea);border-radius:12px;padding:12px;color:var(--tx2);font-size:14px;margin-top:12px}
+h2{font:700 13px/1 Montserrat,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2);margin:0 0 14px}
+footer{text-align:center;color:var(--tx2);font-size:12px;padding:4px 16px 28px}
+.vacio{text-align:center;padding:36px 20px}
+.vacio b{display:block;font:800 19px Montserrat,sans-serif;margin-bottom:6px}
+.sk{height:14px;border-radius:7px;background:linear-gradient(90deg,#eef2f8,#f8fafd,#eef2f8);background-size:200% 100%;animation:sk 1.2s infinite;margin:8px 0}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap top"><img src="entregas/logo-blanco.png" alt="Portal"><span>Seguimiento de pedido</span></div><div class="fr"></div></header>
+<main class="wrap" id="app"><div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:40%"></div><div class="sk"></div></div></main>
+<footer id="pie"></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento/";
+const tok=(new URLSearchParams(location.search).get("t")||location.hash.replace(/^#\/?/,"")).replace(/[^A-Za-z0-9_-]/g,"");
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fecha=v=>{if(!v||v===true)return null;const d=new Date(v);return isNaN(d)?null:d};
+const hoyTxt=d=>{const h=new Date(),a=new Date(h);a.setDate(h.getDate()-1);const k=x=>x.toDateString();
+  const hm=d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false});
+  return k(d)===k(h)?"hoy "+hm:k(d)===k(a)?"ayer "+hm:d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"})+" "+hm};
+const fTxt=v=>{const d=fecha(v);return d?hoyTxt(d):""};
+let mapa=null,marca=null,ultimo="";
+
+function vacio(t,m){$("#app").innerHTML='<div class="card vacio"><b>'+esc(t)+'</b><span class="meta">'+esc(m)+'</span></div>';$("#pie").textContent=""}
+
+function render(f){
+  const P=f.pasos||{},E=f.entrega,suc=f.tipo==="sucursal";
+  const malo=E&&/No entregado|Rechazo total|Cerrado|ausente|Reprogramado/i.test(E.estado);
+  const entregado=E&&!malo;
+  // Encabezado de estado
+  let ic="📋",col="var(--info)",tit="Pedido recibido",sub="La orden de entrega ya está emitida.";
+  if(entregado){ic="✓";col="var(--ok)";tit=E.estado;sub=E.at?"Entregado "+fTxt(E.at):"El chofer marcó la entrega."}
+  else if(malo){ic="!";col="var(--warn)";tit=E.estado;sub=(E.motivo?E.motivo+" · ":"")+"Comunicate con Portal para coordinar."}
+  else if(P.volvio){ic="✓";col="var(--ok)";tit="Viaje terminado";sub="El camión ya volvió al depósito."}
+  else if(P.salio){ic="🚚";col="var(--info)";tit="En viaje";sub="Salió "+fTxt(P.salio)+(f.camion?" · ubicación en el mapa":"")}
+  else if(P.cargado){ic="📦";col="var(--info)";tit="Cargado, por salir";sub="Tu pedido ya está arriba del camión."}
+  else if(P.preparando||P.preparado){ic="📦";col="var(--info)";tit="En preparación";sub="Estamos armando tu pedido en el depósito."}
+  // Pasos
+  const pasos=[
+    {k:"emitida",t:"Orden emitida",h:P.emitida},
+    {k:"preparado",t:"Preparado"+(suc&&f.preparadoTxt==="controlado"?" y controlado":""),h:P.preparando,hecho:!!(P.preparado||P.cargado||P.salio)},
+    {k:"cargado",t:"Cargado en el camión",h:P.cargado},
+    {k:"salio",t:"En viaje",h:P.salio},
+    {k:"entrega",t:entregado?E.estado:malo?E.estado:"Entregado",h:E&&E.at,hecho:!!entregado,alerta:!!malo}
+  ];
+  pasos.forEach(p=>{if(p.hecho===undefined)p.hecho=!!p.h});
+  const actual=pasos.findIndex(p=>!p.hecho&&!p.alerta);
+  const lis=pasos.map((p,i)=>{const cls=p.alerta?"alerta":p.hecho?"hecho":i===actual&&i>0?"ahora":"";
+    const h=fecha(p.h)?hoyTxt(fecha(p.h)):"";
+    const nota=p.k==="salio"&&P.salio&&!E&&!P.volvio?"<small>"+(f.camion?"Ubicación del camión abajo":"Ubicación no disponible por el momento")+"</small>":"";
+    return '<li class="'+cls+'"><span class="pt">'+(p.hecho?"✓":p.alerta?"!":"")+'</span><span class="ln"><b>'+esc(p.t)+'</b>'+nota+'</span><span class="hr">'+esc(h)+'</span></li>'}).join("");
+  const fac=(f.facturas||[]).map(x=>'<span class="chip">'+esc(x)+'</span>').join("");
+  const fd=f.fecha?new Date(f.fecha+"T12:00").toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}):"";
+  const verMapa=f.camion&&P.salio&&!P.volvio&&!E;
+  $("#app").innerHTML=
+    '<div class="card"><h1>'+esc(f.dest)+'</h1><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'+
+    '<div class="card estado"><span class="ic" style="background:'+col+'">'+ic+'</span><span><b>'+esc(tit)+'</b><small>'+esc(sub)+'</small></span></div>'+
+    '<div class="card"><h2>Recorrido del pedido</h2><ol>'+lis+'</ol>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión"></div><div class="meta" style="margin-top:8px">Posición del GPS '+esc(fTxt(f.camion.at)||"")+'</div>':"")+'</div>';
+  mapa=null;marca=null;
+  if(verMapa&&window.L){
+    mapa=L.map("mapa",{zoomControl:true,attributionControl:true}).setView([f.camion.lat,f.camion.lng],14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(mapa);
+    marca=L.circleMarker([f.camion.lat,f.camion.lng],{radius:10,color:"#0B1B3D",weight:3,fillColor:"#FFD100",fillOpacity:1}).addTo(mapa).bindTooltip("Camión de Portal");
+  }
+  const act=fecha(f.actualizado);
+  $("#pie").textContent="Orden "+(f.orden||"")+(act?" · actualizado "+hoyTxt(act):"")+" · la página se actualiza sola";
+}
+
+async function cargar(){
+  if(!tok||tok.length<12){vacio("Link incompleto","Revisá que el link esté completo o pedí uno nuevo a Portal.");return}
+  try{
+    const r=await fetch(RTDB+encodeURIComponent(tok)+".json",{cache:"no-store"});
+    if(!r.ok)throw new Error(r.status);
+    const f=await r.json();
+    if(!f){vacio("Link vencido o no válido","Los links duran unos 10 días. Pedí uno nuevo a Portal.");return}
+    const s=JSON.stringify(f);if(s===ultimo)return;ultimo=s;
+    render(f);
+  }catch(e){if(!ultimo)vacio("No se pudo cargar","Revisá tu conexión e intentá de nuevo en un rato.")}
+}
+cargar();setInterval(()=>{if(!document.hidden)cargar()},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)cargar()});
+</script>
+</body>
+</html>
