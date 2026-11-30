@@ -153,6 +153,17 @@ main{max-width:1100px;margin:0 auto;padding:40px 22px 120px}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="torre" data-conecta-admin="logistica,entregas"></script>
+<style>
+/* Semáforo del sistema (2026-11-30, solo administradores) */
+.sem{margin:0 0 22px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.sem h2{margin:0 0 10px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;opacity:.85;display:flex;gap:8px;align-items:center}
+.sem h2 small{font-weight:500;text-transform:none;letter-spacing:0;opacity:.7}
+.sem-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.sem-i{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:12px;background:rgba(0,0,0,.18)}
+.sem-i i{flex:0 0 12px;height:12px;border-radius:50%;margin-top:4px;background:#64748b}
+.sem-i.v i{background:#22c55e;box-shadow:0 0 8px #22c55e88}.sem-i.a i{background:#eab308;box-shadow:0 0 8px #eab30888}.sem-i.r i{background:#ef4444;box-shadow:0 0 8px #ef444488}
+.sem-i b{display:block;font-size:13.5px}.sem-i span{display:block;font-size:12px;opacity:.75;line-height:1.35}
+</style>
 </head>
 <body>
 <header class="barra">
@@ -177,6 +188,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 22px 120px}
   <p class="sub">Elegí una aplicación para abrirla.</p>
   <label class="buscar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="q" type="search" placeholder="Buscar aplicación" autocomplete="off" aria-label="Buscar aplicación"></label>
+  <section class="sem" id="sem" hidden aria-label="Estado del sistema"></section>
   <nav class="apps" id="apps" aria-label="Aplicaciones"></nav>
 </main>
 <div class="pie">Portal Distribuidora · Sistema logístico</div>
@@ -239,8 +251,41 @@ PortalAcceso.listo.then(yo=>{
   $("yo").hidden=false; $("yo-nom").textContent=yo.nombre; $("yo-mail").textContent=yo.mail+(yo.admin?" · administrador":"");
   const foto=yo.usuario.photoURL; $("yo-av").innerHTML=foto?'<img src="'+esc(foto)+'" alt="" referrerpolicy="no-referrer">':esc(inic(yo.nombre));
   $("btn-salir").onclick=()=>PortalAcceso.salir();
-  if(yo.admin){$("btn-usuarios").hidden=false;$("btn-usuarios").onclick=abrirAdm}
+  if(yo.admin){$("btn-usuarios").hidden=false;$("btn-usuarios").onclick=abrirAdm;semaforo();setInterval(semaforo,60000)}
 });
+
+/* ---------- semáforo del sistema (solo administradores) ----------
+   Lee los «latidos» que dejan los procesos automáticos: RTDB salud/<clave> {at, ok, msg, okAt} (PC del depósito y
+   tareas de WhatsApp) y el GPS de LoJack (TMS hojaruta/datos/gps/flota.at). Verde / amarillo / rojo según la demora.
+   La misma regla la usa la tarea «alertas-sistema» que avisa por WhatsApp al grupo REPORTES SISTEMA. */
+const SEM_RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/salud.json";
+function hace(ms){const m=Math.round(ms/60000);if(m<1)return"recién";if(m<60)return"hace "+m+" min";const h=Math.floor(m/60);if(h<48)return"hace "+h+" h"+(m%60&&h<5?" "+(m%60)+" min":"");return"hace "+Math.floor(h/24)+" días"}
+function fechaL(v){if(!v)return null;const d=new Date(v);return isNaN(d)?null:d}
+async function semaforo(){
+  const box=$("sem");box.hidden=false;let S={},gpsAt=null;
+  try{const r=await fetch(SEM_RTDB);S=r.ok?(await r.json())||{}:{}}catch(e){}
+  try{const d=await PortalAcceso.db().doc("hojaruta/datos/gps/flota").get();gpsAt=d.exists?d.data().at:null}catch(e){}
+  const ahora=new Date(),hh=ahora.getHours()+ahora.getMinutes()/60,hoy=ahora.toLocaleDateString("en-CA"),habil=hh>=7&&hh<21;
+  const it=[];
+  // PC del depósito: corre cada 10 minutos todo el día
+  {const x=S.pc||{},ok=fechaL(x.okAt),dt=ok?ahora-ok:Infinity;
+   it.push({t:"PC del depósito",d:"Stock WMS, 3D, picking, etiquetado, piso",c:dt<=25*6e4?"v":dt<=60*6e4?"a":"r",
+     m:ok?"Última vuelta buena "+hace(dt)+(x.ok===false?" · la última falló: "+String(x.msg||"").replace(/^ERROR · /,"").slice(0,90):""):"Sin datos todavía"})}
+  // LoJack: tarea de la PC de oficina
+  {const g=fechaL(gpsAt),dt=g?ahora-g:Infinity;
+   it.push({t:"LoJack (GPS de la flota)",d:"Tarea de la PC de la oficina",c:!habil?(dt<=12*36e5?"v":"a"):dt<=30*6e4?"v":dt<=120*6e4?"a":"r",m:g?"Actualizado "+hace(dt)+(habil?"":" · fuera de horario"):"Sin datos"})}
+  // WhatsApp diarios
+  const wa=(k,t,hora)=>{const x=S[k]||{},ok=fechaL(x.okAt),hecho=ok&&ok.toLocaleDateString("en-CA")===hoy,toca=hh>=hora;
+    it.push({t,d:"Grupo Programa Descargar",c:x.ok===false&&fechaL(x.at)&&fechaL(x.at).toLocaleDateString("en-CA")===hoy?"r":hecho?"v":toca?"r":"v",
+      m:hecho?"Enviado hoy "+ok.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}):x.ok===false?"Falló: "+String(x.msg||"").slice(0,90):toca?"Hoy no se envió":"Pendiente para más tarde"+(ok?" · último "+ok.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):"")})};
+  wa("wa_hoy","WhatsApp recepciones de hoy",8.75);wa("wa_manana","WhatsApp recepciones de mañana",17.5);
+  // Reporte semanal (lunes 8:30)
+  {const x=S.reporte||{},ok=fechaL(x.okAt),lunes=ahora.getDay()===1,dt=ok?ahora-ok:Infinity;
+   it.push({t:"Reporte semanal",d:"Lunes 8:30 · grupo REPORTES SISTEMA",c:x.ok===false?"r":dt<=8*864e5?"v":(lunes&&hh<9)?"v":"a",m:ok?"Último "+ok.toLocaleDateString("es-AR",{weekday:"short",day:"2-digit",month:"2-digit"}):"Todavía no se envió ninguno"})}
+  const rojos=it.filter(x=>x.c==="r").length,amar=it.filter(x=>x.c==="a").length;
+  box.innerHTML='<h2>Estado del sistema <small>'+(rojos?rojos+" con problema":amar?amar+" demorado":"todo funcionando")+' · '+ahora.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})+'</small></h2><div class="sem-g">'
+    +it.map(x=>'<div class="sem-i '+x.c+'"><i></i><div><b>'+esc(x.t)+'</b><span>'+esc(x.m)+'</span><span>'+esc(x.d)+'</span></div></div>').join("")+'</div>';
+}
 
 /* ---------- administración de usuarios (solo administradores) ---------- */
 let USU=[],unsubUsu=null,edit=null,filtroU="";
