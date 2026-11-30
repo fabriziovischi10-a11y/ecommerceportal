@@ -328,7 +328,7 @@ async function semaforo(){
      ayuda:"La tarea de LoJack corre en la PC de la oficina (Claude › Programadas). Tiene dos pasos: el TMS viejo de Claude y el «PASO EXTRA» del TMS de GitHub. Si está en rojo, abrir la última corrida en esa PC y ver si quedó esperando un permiso o si falta el PASO EXTRA.",
      link:[SEM_URL.tms+"#gps","Ver GPS en el TMS"]})}
   const wa=(k,t,hora,hTxt)=>{const x=S[k]||{},ok=fechaL(x.okAt),hecho=ok&&diaDe(ok)===hoy,toca=hh>=hora,fallo=x.ok===false&&diaDe(fechaL(x.at))===hoy;
-    it.push({k,g:"Técnico",t,d:"Grupo Programa Descargar · "+hTxt,c:fallo?"r":hecho?"v":toca?"r":"g",
+    it.push({k,g:"Técnico",t,d:"Grupo REPORTES SISTEMA · "+hTxt,c:fallo?"r":hecho?"v":toca?"r":"g",
       m:fallo?"Falló: "+String(x.msg||"").slice(0,90):hecho?"Enviado hoy "+hm(ok):toca?"Hoy no se envió":"Le toca a las "+hTxt+(ok?" · último "+ok.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):""),
       ayuda:"Tarea de Claude en la PC del depósito (Claude › Programadas › "+k.replace("wa_","whatsapp-recepciones-")+"). Lee el Parte diario con la cuenta del dueño y manda por el Chrome de WhatsApp. Si falló: abrir la corrida y ver si pidió un permiso, si WhatsApp Web pidió el QR o si el Parte diario no cargó."})};
   wa("wa_hoy","WhatsApp recepciones de hoy",8.75,"8:15");wa("wa_manana","WhatsApp recepciones de mañana",17.5,"16:45");
