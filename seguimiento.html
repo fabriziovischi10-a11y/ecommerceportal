@@ -10,56 +10,108 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <!-- Link de seguimiento (2026-11-30). Página pública: lee SOLO la ficha seguimiento/<token> de la RTDB del Parte diario.
-     La ficha la arma depositos-3d/.claude/seguimiento.js cada 10 minutos (sin importes ni datos de otros clientes). -->
+     La ficha la arma depositos-3d/.claude/seguimiento.js cada 10 minutos (sin importes ni datos de otros clientes).
+     Etapas: Pedido solicitado → Pedido bajado → En preparación → En viaje (→ Entregado). -->
 <style>
-:root{--noche:#0B1B3D;--noche2:#132a57;--card:#ffffff;--tx:#14213d;--tx2:#5b6782;--linea:#e3e8f2;--amarillo:#FFD100;--ok:#16a34a;--warn:#d97706;--info:#2563eb;--mute:#94a3b8}
+:root{--noche:#0B1B3D;--noche2:#16306a;--card:#fff;--tx:#14213d;--tx2:#5b6782;--linea:#e3e8f2;--amarillo:#FFD100;--amarillo2:#ffe566;--rojo:#e30613;--ok:#16a34a;--warn:#d97706;--mute:#a3adc2}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:#eef2f8;color:var(--tx);font:16px/1.45 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-header{background:var(--noche);color:#fff;padding:18px 16px 64px;position:relative}
-header .fr{position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#e30613 0 25%,#FFD100 25% 50%,#00a650 50% 75%,#0072bc 75%)}
 .wrap{max-width:560px;margin:0 auto}
-.top{display:flex;align-items:center;gap:12px}
-.top img{height:34px}
-.top span{font:700 13px/1 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--amarillo)}
-main{padding:0 16px 32px;margin-top:-48px}
-.card{background:var(--card);border-radius:16px;box-shadow:0 6px 24px rgba(11,27,61,.10);padding:20px;margin-bottom:14px}
-h1{font:800 22px/1.2 Montserrat,sans-serif;margin:0 0 6px;word-break:break-word}
+header{background:var(--noche);color:#fff;padding:14px 16px 0;position:relative;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top img{height:30px}
+.top span{font:700 12px/1 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--amarillo)}
+/* ---------- héroe: ilustración animada + estado + barra ---------- */
+.hero{padding:6px 0 22px;text-align:center}
+.ilus{height:150px;display:grid;place-items:center;margin:4px auto 2px;max-width:340px}
+.ilus svg{width:100%;height:150px;overflow:visible}
+.hero h1{font:800 24px/1.15 Montserrat,sans-serif;margin:6px 0 4px}
+.hero p{margin:0;color:#c7d2ea;font-size:15px}
+.barra{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:20px 0 8px}
+.seg{height:7px;border-radius:7px;background:rgba(255,255,255,.16);overflow:hidden;position:relative}
+.seg i{position:absolute;inset:0;width:0;background:var(--amarillo);border-radius:7px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.seg.lleno i{width:100%}
+.seg.ahora i{width:100%;background:linear-gradient(90deg,var(--amarillo) 0 30%,var(--amarillo2) 45%,var(--amarillo) 60% 100%);background-size:220% 100%;animation:brillo 1.6s linear infinite}
+.seg.ahora{background:rgba(255,209,0,.25)}
+.hero.fin .seg i{background:#22c55e;width:100%;animation:none}
+@keyframes brillo{from{background-position:120% 0}to{background-position:-100% 0}}
+.etq{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11.5px;line-height:1.2;color:#8ea0c6;text-align:left}
+.etq span.si{color:#fff;font-weight:600}
+.etq span.ya{color:#c7d2ea}
+.fr{height:5px;background:linear-gradient(90deg,#e30613 0 25%,#FFD100 25% 50%,#00a650 50% 75%,#0072bc 75%)}
+main{padding:16px 16px 28px}
+.card{background:var(--card);border-radius:16px;box-shadow:0 4px 20px rgba(11,27,61,.08);padding:18px;margin-bottom:14px}
+.dest{font:800 19px/1.2 Montserrat,sans-serif;margin:0 0 4px;word-break:break-word}
 .meta{color:var(--tx2);font-size:14px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{font-size:12px;background:#f1f4fa;border:1px solid var(--linea);border-radius:999px;padding:3px 9px;color:var(--tx2);font-variant-numeric:tabular-nums}
-.estado{display:flex;align-items:center;gap:14px}
-.estado .ic{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:24px}
-.estado b{display:block;font:800 19px/1.2 Montserrat,sans-serif}
-.estado small{color:var(--tx2);font-size:14px}
-ol{list-style:none;margin:4px 0 0;padding:0}
-li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:start;position:relative;padding:0 0 18px}
+h2{font:700 12px/1 Montserrat,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--tx2);margin:0 0 12px}
+#mapa{height:300px;border-radius:12px;z-index:0}
+.aviso{background:#f6f8fc;border:1px dashed var(--linea);border-radius:12px;padding:12px;color:var(--tx2);font-size:14px}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:start;position:relative;padding:0 0 16px}
 li:last-child{padding-bottom:0}
-li:not(:last-child)::before{content:"";position:absolute;left:13px;top:26px;bottom:2px;width:2px;background:var(--linea)}
+li:not(:last-child)::before{content:"";position:absolute;left:11px;top:24px;bottom:2px;width:2px;background:var(--linea)}
 li.hecho:not(:last-child)::before{background:var(--ok)}
-.pt{width:28px;height:28px;border-radius:50%;border:2px solid var(--linea);background:#fff;display:grid;place-items:center;font-size:14px;color:#fff}
+.pt{width:24px;height:24px;border-radius:50%;border:2px solid var(--linea);background:#fff;display:grid;place-items:center;font-size:12px;color:#fff}
 li.hecho .pt{background:var(--ok);border-color:var(--ok)}
-li.ahora .pt{border-color:var(--info);box-shadow:0 0 0 4px rgba(37,99,235,.15)}
-li.ahora .pt::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--info)}
+li.ahora .pt{border-color:var(--amarillo);background:var(--amarillo);box-shadow:0 0 0 5px rgba(255,209,0,.25);animation:late 1.6s ease-in-out infinite}
 li.alerta .pt{background:var(--warn);border-color:var(--warn)}
+@keyframes late{50%{box-shadow:0 0 0 9px rgba(255,209,0,.08)}}
 .ln b{display:block;font-weight:600;font-size:15px}
 .ln small{color:var(--tx2);font-size:13px}
 li:not(.hecho):not(.ahora):not(.alerta) .ln b{color:var(--mute);font-weight:500}
-.hr{color:var(--tx2);font-size:13px;font-variant-numeric:tabular-nums;padding-top:4px;white-space:nowrap}
-#mapa{height:260px;border-radius:12px;margin-top:12px;z-index:0}
-.aviso{background:#f6f8fc;border:1px dashed var(--linea);border-radius:12px;padding:12px;color:var(--tx2);font-size:14px;margin-top:12px}
-h2{font:700 13px/1 Montserrat,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2);margin:0 0 14px}
-footer{text-align:center;color:var(--tx2);font-size:12px;padding:4px 16px 28px}
-.vacio{text-align:center;padding:36px 20px}
+.hr{color:var(--tx2);font-size:13px;font-variant-numeric:tabular-nums;padding-top:2px;white-space:nowrap}
+footer{text-align:center;color:var(--tx2);font-size:12px;padding:0 16px 28px}
+.vacio{text-align:center;padding:30px 18px}
 .vacio b{display:block;font:800 19px Montserrat,sans-serif;margin-bottom:6px}
-.sk{height:14px;border-radius:7px;background:linear-gradient(90deg,#eef2f8,#f8fafd,#eef2f8);background-size:200% 100%;animation:sk 1.2s infinite;margin:8px 0}
-@keyframes sk{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.sk{height:14px;border-radius:7px;background:rgba(255,255,255,.12);margin:10px auto}
+/* camión en el mapa */
+.cam-mk{background:none;border:0}
+.cam-mk .pul{position:absolute;left:50%;top:62%;width:56px;height:20px;margin:-10px 0 0 -28px;border-radius:50%;background:rgba(255,209,0,.45);animation:pulso 1.8s ease-out infinite}
+.cam-mk svg{position:relative;width:64px;height:40px;filter:drop-shadow(0 3px 4px rgba(11,27,61,.35));animation:rebote .9s ease-in-out infinite}
+@keyframes pulso{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.6);opacity:0}}
+@keyframes rebote{50%{transform:translateY(-2px)}}
+/* ---------- animaciones de las ilustraciones ---------- */
+.gira{transform-box:fill-box;transform-origin:center;animation:gira .6s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.calle{animation:calle .5s linear infinite}
+@keyframes calle{to{transform:translateX(-40px)}}
+.sacude{animation:sacude .35s ease-in-out infinite}
+@keyframes sacude{50%{transform:translateY(-1.5px)}}
+.viento line{animation:viento .7s linear infinite;opacity:0}
+.viento line:nth-child(2){animation-delay:.25s}.viento line:nth-child(3){animation-delay:.5s}
+@keyframes viento{0%{transform:translateX(16px);opacity:0}30%{opacity:.9}100%{transform:translateX(-26px);opacity:0}}
+.nube{animation:nube 9s linear infinite}
+@keyframes nube{from{transform:translateX(260px)}to{transform:translateX(-120px)}}
+.caja{animation:cae 2.4s cubic-bezier(.5,0,.6,1.3) infinite;opacity:0}
+.caja.c2{animation-delay:.8s}.caja.c3{animation-delay:1.6s}
+@keyframes cae{0%{transform:translateY(-70px);opacity:0}15%{opacity:1}35%,85%{transform:translateY(0);opacity:1}100%{transform:translateY(0);opacity:0}}
+.onda{transform-box:fill-box;transform-origin:center;animation:onda 2s ease-out infinite}
+.onda.o2{animation-delay:.7s}
+@keyframes onda{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.7);opacity:0}}
+.flota{animation:flota 2.4s ease-in-out infinite}
+@keyframes flota{50%{transform:translateY(-6px)}}
+.tilde{stroke-dasharray:60;stroke-dashoffset:60;animation:tilde 2.4s ease-out infinite}
+@keyframes tilde{0%,15%{stroke-dashoffset:60}45%,100%{stroke-dashoffset:0}}
+.renglon{transform-box:fill-box;transform-origin:left;animation:renglon 2.4s ease-out infinite}
+.renglon.r2{animation-delay:.2s}.renglon.r3{animation-delay:.4s}
+@keyframes renglon{0%,10%{transform:scaleX(0)}40%,100%{transform:scaleX(1)}}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 1.2s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{0%{transform:scale(0)}100%{transform:scale(1)}}
+.confeti circle,.confeti rect{animation:confeti 1.6s ease-out infinite}
+@keyframes confeti{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-34px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.caja,.viento line{opacity:1}.tilde{stroke-dashoffset:0}}
 </style>
 </head>
 <body>
-<header><div class="wrap top"><img src="entregas/logo-blanco.png" alt="Portal"><span>Seguimiento de pedido</span></div><div class="fr"></div></header>
-<main class="wrap" id="app"><div class="card"><div class="sk" style="width:60%"></div><div class="sk" style="width:40%"></div><div class="sk"></div></div></main>
+<header>
+  <div class="wrap top"><img src="entregas/logo-blanco.png" alt="Portal"><span>Seguimiento</span></div>
+  <div class="wrap hero" id="hero"><div class="sk" style="width:60%;height:120px;border-radius:16px"></div><div class="sk" style="width:50%"></div></div>
+  <div class="fr"></div>
+</header>
+<main class="wrap" id="app"></main>
 <footer id="pie"></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -67,56 +119,122 @@ const RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimien
 const tok=(new URLSearchParams(location.search).get("t")||location.hash.replace(/^#\/?/,"")).replace(/[^A-Za-z0-9_-]/g,"");
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fecha=v=>{if(!v||v===true)return null;const d=new Date(v);return isNaN(d)?null:d};
-const hoyTxt=d=>{const h=new Date(),a=new Date(h);a.setDate(h.getDate()-1);const k=x=>x.toDateString();
-  const hm=d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false});
-  return k(d)===k(h)?"hoy "+hm:k(d)===k(a)?"ayer "+hm:d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"})+" "+hm};
-const fTxt=v=>{const d=fecha(v);return d?hoyTxt(d):""};
+const fecha=v=>{if(!v||v===true)return null;const d=new Date(/^\d{4}-\d\d-\d\d$/.test(v)?v+"T12:00:00-03:00":v);return isNaN(d)?null:d};
+const soloDia=v=>typeof v==="string"&&/^\d{4}-\d\d-\d\d$/.test(v);
+const cuando=v=>{const d=fecha(v);if(!d)return"";const h=new Date(),a=new Date(h);a.setDate(h.getDate()-1);const k=x=>x.toDateString();
+  const dia=k(d)===k(h)?"hoy":k(d)===k(a)?"ayer":d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"});
+  return soloDia(v)?dia:dia+" "+d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false})};
+
+/* Camión de Portal: caja amarilla con PORTAL, cabina amarilla, ruedas azul noche */
+const CAMION=(conRuedasGirando)=>`
+  <g class="sacude">
+    <rect x="4" y="6" width="74" height="40" rx="5" fill="#FFD100" stroke="#0B1B3D" stroke-width="2.5"/>
+    <rect x="4" y="38" width="74" height="8" fill="#e8bd00" stroke="#0B1B3D" stroke-width="2.5"/>
+    <text x="41" y="30" text-anchor="middle" font-family="Montserrat,sans-serif" font-weight="800" font-size="15" fill="#0B1B3D" letter-spacing="1">PORTAL</text>
+    <path d="M80 16h17c3 0 5 1.5 6.5 4l8 12c1 1.6 1.5 3 1.5 5v9H80z" fill="#FFD100" stroke="#0B1B3D" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M86 21h10c1.3 0 2.3.6 3 1.7l5.5 8.3H86z" fill="#bfe3ff" stroke="#0B1B3D" stroke-width="2"/>
+    <rect x="109" y="37" width="5" height="4" rx="1" fill="#fff6c2" stroke="#0B1B3D" stroke-width="1.5"/>
+    <rect x="1" y="44" width="114" height="4" rx="2" fill="#0B1B3D"/>
+  </g>
+  <g class="${conRuedasGirando?"gira":""}"><circle cx="24" cy="50" r="9" fill="#1d2433" stroke="#e5e9f2" stroke-width="2.5"/><circle cx="24" cy="50" r="3.5" fill="#FFD100"/><rect x="23" y="42" width="2" height="5" fill="#e5e9f2"/></g>
+  <g class="${conRuedasGirando?"gira":""}"><circle cx="96" cy="50" r="9" fill="#1d2433" stroke="#e5e9f2" stroke-width="2.5"/><circle cx="96" cy="50" r="3.5" fill="#FFD100"/><rect x="95" y="42" width="2" height="5" fill="#e5e9f2"/></g>`;
+
+const ILUS={
+  solicitado:`<svg viewBox="0 0 300 150" aria-hidden="true">
+    <circle class="onda" cx="150" cy="78" r="46" fill="none" stroke="#FFD100" stroke-width="3"/>
+    <circle class="onda o2" cx="150" cy="78" r="46" fill="none" stroke="#FFD100" stroke-width="3"/>
+    <g class="flota"><rect x="122" y="26" width="56" height="100" rx="10" fill="#16306a" stroke="#FFD100" stroke-width="3"/>
+    <rect x="130" y="38" width="40" height="64" rx="4" fill="#fff"/>
+    <rect class="renglon" x="136" y="48" width="28" height="5" rx="2.5" fill="#0B1B3D"/>
+    <rect class="renglon r2" x="136" y="60" width="22" height="5" rx="2.5" fill="#9aa8c6"/>
+    <rect class="renglon r3" x="136" y="72" width="26" height="5" rx="2.5" fill="#9aa8c6"/>
+    <circle cx="150" cy="114" r="4" fill="#FFD100"/></g></svg>`,
+  bajado:`<svg viewBox="0 0 300 150" aria-hidden="true">
+    <g class="flota"><rect x="110" y="22" width="80" height="104" rx="8" fill="#fff" stroke="#0B1B3D" stroke-width="3"/>
+    <rect x="132" y="14" width="36" height="16" rx="5" fill="#FFD100" stroke="#0B1B3D" stroke-width="3"/>
+    <rect class="renglon" x="124" y="46" width="52" height="6" rx="3" fill="#cfd6e4"/>
+    <rect class="renglon r2" x="124" y="60" width="40" height="6" rx="3" fill="#cfd6e4"/>
+    <circle cx="150" cy="96" r="18" fill="#16a34a"/>
+    <path class="tilde" d="M140 96l7 7 13-14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`,
+  preparacion:`<svg viewBox="0 0 300 150" aria-hidden="true">
+    <rect x="70" y="128" width="160" height="6" rx="3" fill="#16306a"/>
+    <g class="caja"><rect x="104" y="92" width="44" height="36" rx="3" fill="#d9a35b" stroke="#0B1B3D" stroke-width="2.5"/><rect x="120" y="92" width="12" height="12" fill="#FFD100" stroke="#0B1B3D" stroke-width="2"/></g>
+    <g class="caja c2"><rect x="152" y="92" width="44" height="36" rx="3" fill="#c98f45" stroke="#0B1B3D" stroke-width="2.5"/><rect x="168" y="92" width="12" height="12" fill="#FFD100" stroke="#0B1B3D" stroke-width="2"/></g>
+    <g class="caja c3"><rect x="128" y="56" width="44" height="36" rx="3" fill="#e0b06e" stroke="#0B1B3D" stroke-width="2.5"/><rect x="144" y="56" width="12" height="12" fill="#FFD100" stroke="#0B1B3D" stroke-width="2"/></g></svg>`,
+  viaje:`<svg viewBox="0 0 300 150" aria-hidden="true">
+    <g class="nube" opacity=".35"><ellipse cx="40" cy="30" rx="22" ry="9" fill="#fff"/><ellipse cx="58" cy="26" rx="14" ry="8" fill="#fff"/></g>
+    <rect x="0" y="122" width="300" height="5" fill="#2a4580"/>
+    <g class="calle">${Array.from({length:10},(_,i)=>`<rect x="${i*40}" y="132" width="20" height="3" rx="1.5" fill="#FFD100"/>`).join("")}</g>
+    <g class="viento" stroke="#c7d2ea" stroke-width="3" stroke-linecap="round"><line x1="40" y1="62" x2="62" y2="62"/><line x1="30" y1="82" x2="58" y2="82"/><line x1="44" y1="102" x2="64" y2="102"/></g>
+    <g transform="translate(78 40) scale(1.38)">${CAMION(true)}</g></svg>`,
+  entregado:`<svg viewBox="0 0 300 150" aria-hidden="true">
+    <g class="confeti"><circle cx="104" cy="60" r="4" fill="#FFD100"/><rect x="190" y="52" width="7" height="7" fill="#e30613" style="animation-delay:.3s"/><circle cx="200" cy="90" r="4" fill="#00a650" style="animation-delay:.6s"/><rect x="96" y="96" width="6" height="6" fill="#0072bc" style="animation-delay:.9s"/></g>
+    <circle class="pop" cx="150" cy="78" r="46" fill="#16a34a"/>
+    <path class="pop" d="M128 79l15 15 30-31" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" style="animation-delay:.25s"/></svg>`,
+  alerta:`<svg viewBox="0 0 300 150" aria-hidden="true"><g class="flota"><circle cx="150" cy="78" r="46" fill="#d97706"/><rect x="145" y="50" width="10" height="36" rx="5" fill="#fff"/><circle cx="150" cy="102" r="6" fill="#fff"/></g></svg>`
+};
+const ETAPAS=["Pedido solicitado","Pedido bajado","En preparación","En viaje"];
 let mapa=null,marca=null,ultimo="";
 
-function vacio(t,m){$("#app").innerHTML='<div class="card vacio"><b>'+esc(t)+'</b><span class="meta">'+esc(m)+'</span></div>';$("#pie").textContent=""}
+function vacio(t,m){$("#hero").innerHTML='<div class="ilus">'+ILUS.alerta+'</div><h1>'+esc(t)+'</h1><p>'+esc(m)+'</p>';$("#app").innerHTML="";$("#pie").textContent=""}
 
 function render(f){
-  const P=f.pasos||{},E=f.entrega,suc=f.tipo==="sucursal";
+  const P=f.pasos||{},E=f.entrega;
   const malo=E&&/No entregado|Rechazo total|Cerrado|ausente|Reprogramado/i.test(E.estado);
   const entregado=E&&!malo;
-  // Encabezado de estado
-  let ic="📋",col="var(--info)",tit="Pedido recibido",sub="La orden de entrega ya está emitida.";
-  if(entregado){ic="✓";col="var(--ok)";tit=E.estado;sub=E.at?"Entregado "+fTxt(E.at):"El chofer marcó la entrega."}
-  else if(malo){ic="!";col="var(--warn)";tit=E.estado;sub=(E.motivo?E.motivo+" · ":"")+"Comunicate con Portal para coordinar."}
-  else if(P.volvio){ic="✓";col="var(--ok)";tit="Viaje terminado";sub="El camión ya volvió al depósito."}
-  else if(P.salio){ic="🚚";col="var(--info)";tit="En viaje";sub="Salió "+fTxt(P.salio)+(f.camion?" · ubicación en el mapa":"")}
-  else if(P.cargado){ic="📦";col="var(--info)";tit="Cargado, por salir";sub="Tu pedido ya está arriba del camión."}
-  else if(P.preparando||P.preparado){ic="📦";col="var(--info)";tit="En preparación";sub="Estamos armando tu pedido en el depósito."}
-  // Pasos
+  const solicitado=P.solicitado||P.emitida||true, bajado=!!P.emitida, prep=!!(P.preparando||P.preparado||P.cargado), viaje=!!P.salio;
+  // etapa actual (0..3) y textos
+  let et=viaje?3:prep?2:bajado?1:0, il=["solicitado","bajado","preparacion","viaje"][et], tit, sub, fin=false;
+  if(et===0){tit="Pedido solicitado";sub="Recibimos tu pedido y lo estamos procesando."}
+  if(et===1){tit="Pedido bajado";sub="Tu pedido ya está en la orden de entrega del día."}
+  if(et===2){tit=P.cargado?"Pedido listo y cargado":"En preparación";sub=P.cargado?"Ya está arriba del camión, a punto de salir.":"Estamos armando tu pedido en el depósito."}
+  if(et===3){tit="En viaje";sub="Salió "+cuando(P.salio)+". "+(f.camion?"Seguilo en el mapa.":"El camión ya va en camino.")}
+  if(entregado){il="entregado";fin=true;tit=E.estado==="Entregado"?"¡Pedido entregado!":E.estado;sub=E.at?"Entregado "+cuando(E.at):"El chofer marcó la entrega."}
+  else if(malo){il="alerta";tit=E.estado;sub=(E.motivo?E.motivo+" · ":"")+"Comunicate con Portal para coordinar."}
+  else if(P.volvio){il="entregado";fin=true;tit="Viaje terminado";sub="El camión ya completó el recorrido."}
+  const hecho=[!!solicitado,bajado,prep,viaje];
+  const segs=hecho.map((h,i)=>{const cls=fin||entregado?"lleno":i<et?"lleno":i===et?"ahora":"";return'<div class="seg '+cls+'"><i></i></div>'}).join("");
+  const etq=ETAPAS.map((t,i)=>'<span class="'+(i===et&&!fin?"si":i<=et||fin?"ya":"")+'">'+t+'</span>').join("");
+  const heroHTML='<div class="ilus" aria-hidden="true">'+ILUS[il]+'</div><h1>'+esc(tit)+'</h1><p>'+esc(sub)+'</p>'
+    +'<div class="barra" role="progressbar" aria-label="Avance del pedido" aria-valuemin="1" aria-valuemax="4" aria-valuenow="'+(et+1)+'" aria-valuetext="'+esc(fin?"Terminado":ETAPAS[et])+'">'+segs+'</div><div class="etq">'+etq+'</div>';
+  const h=$("#hero");if(h.dataset.k!==il+"|"+tit+"|"+sub){h.innerHTML=heroHTML;h.dataset.k=il+"|"+tit+"|"+sub}
+  h.classList.toggle("fin",!!fin);
+  // Detalle
   const pasos=[
-    {k:"emitida",t:"Orden emitida",h:P.emitida},
-    {k:"preparado",t:"Preparado"+(suc&&f.preparadoTxt==="controlado"?" y controlado":""),h:P.preparando,hecho:!!(P.preparado||P.cargado||P.salio)},
-    {k:"cargado",t:"Cargado en el camión",h:P.cargado},
-    {k:"salio",t:"En viaje",h:P.salio},
-    {k:"entrega",t:entregado?E.estado:malo?E.estado:"Entregado",h:E&&E.at,hecho:!!entregado,alerta:!!malo}
+    {t:"Pedido solicitado",h:solicitado,ok:true},
+    {t:"Pedido bajado",h:P.emitida,ok:bajado},
+    {t:"En preparación",h:P.preparando,ok:prep},
+    {t:"Cargado en el camión",h:P.cargado,ok:!!P.cargado},
+    {t:"En viaje",h:P.salio,ok:viaje},
+    {t:entregado||malo?E.estado:"Entregado",h:E&&E.at,ok:!!entregado,alerta:!!malo}
   ];
-  pasos.forEach(p=>{if(p.hecho===undefined)p.hecho=!!p.h});
-  const actual=pasos.findIndex(p=>!p.hecho&&!p.alerta);
-  const lis=pasos.map((p,i)=>{const cls=p.alerta?"alerta":p.hecho?"hecho":i===actual&&i>0?"ahora":"";
-    const h=fecha(p.h)?hoyTxt(fecha(p.h)):"";
-    const nota=p.k==="salio"&&P.salio&&!E&&!P.volvio?"<small>"+(f.camion?"Ubicación del camión abajo":"Ubicación no disponible por el momento")+"</small>":"";
-    return '<li class="'+cls+'"><span class="pt">'+(p.hecho?"✓":p.alerta?"!":"")+'</span><span class="ln"><b>'+esc(p.t)+'</b>'+nota+'</span><span class="hr">'+esc(h)+'</span></li>'}).join("");
+  const act=pasos.findIndex(p=>!p.ok&&!p.alerta);
+  const lis=pasos.map((p,i)=>{const cls=p.alerta?"alerta":p.ok?"hecho":i===act&&!fin?"ahora":"";
+    return'<li class="'+cls+'"><span class="pt">'+(p.ok?"✓":p.alerta?"!":"")+'</span><span class="ln"><b>'+esc(p.t)+'</b></span><span class="hr">'+esc(p.h&&p.h!==true?cuando(p.h):"")+'</span></li>'}).join("");
   const fac=(f.facturas||[]).map(x=>'<span class="chip">'+esc(x)+'</span>').join("");
   const fd=f.fecha?new Date(f.fecha+"T12:00").toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}):"";
-  const verMapa=f.camion&&P.salio&&!P.volvio&&!E;
-  $("#app").innerHTML=
-    '<div class="card"><h1>'+esc(f.dest)+'</h1><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'+
-    '<div class="card estado"><span class="ic" style="background:'+col+'">'+ic+'</span><span><b>'+esc(tit)+'</b><small>'+esc(sub)+'</small></span></div>'+
-    '<div class="card"><h2>Recorrido del pedido</h2><ol>'+lis+'</ol>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión"></div><div class="meta" style="margin-top:8px">Posición del GPS '+esc(fTxt(f.camion.at)||"")+'</div>':"")+'</div>';
-  mapa=null;marca=null;
-  if(verMapa&&window.L){
-    mapa=L.map("mapa",{zoomControl:true,attributionControl:true}).setView([f.camion.lat,f.camion.lng],14);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(mapa);
-    marca=L.circleMarker([f.camion.lat,f.camion.lng],{radius:10,color:"#0B1B3D",weight:3,fillColor:"#FFD100",fillOpacity:1}).addTo(mapa).bindTooltip("Camión de Portal");
+  const enCamino=viaje&&!E&&!P.volvio;
+  const verMapa=enCamino&&f.camion;
+  const mapaHTML=enCamino?'<div class="card"><h2>Dónde está el camión</h2>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión de Portal"></div><div class="meta" style="margin-top:8px">Posición del GPS '+esc(cuando(f.camion.at))+'</div>':'<div class="aviso">La ubicación del camión no está disponible en este momento. Va a aparecer acá apenas el GPS informe la posición.</div>')+'</div>':"";
+  const app=$("#app");
+  const k=JSON.stringify([f.dest,f.zona,f.facturas,lis,enCamino,!!verMapa]);
+  if(app.dataset.k!==k){
+    app.dataset.k=k;
+    app.innerHTML=mapaHTML+'<div class="card"><div class="dest">'+esc(f.dest)+'</div><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'
+      +'<div class="card"><h2>Detalle</h2><ol>'+lis+'</ol></div>';
+    mapa=null;marca=null;
   }
-  const act=fecha(f.actualizado);
-  $("#pie").textContent="Orden "+(f.orden||"")+(act?" · actualizado "+hoyTxt(act):"")+" · la página se actualiza sola";
+  if(verMapa&&window.L){
+    const ll=[f.camion.lat,f.camion.lng];
+    if(!mapa){
+      mapa=L.map("mapa",{zoomControl:true,attributionControl:true}).setView(ll,15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(mapa);
+      const icono=L.divIcon({className:"cam-mk",iconSize:[64,40],iconAnchor:[32,30],html:'<span class="pul"></span><svg viewBox="-2 0 120 62">'+CAMION(false)+'</svg>'});
+      marca=L.marker(ll,{icon:icono,title:"Camión de Portal",keyboard:false}).addTo(mapa);
+    }else{marca.setLatLng(ll);mapa.panTo(ll,{animate:true})}
+  }
+  const ac=fecha(f.actualizado);
+  $("#pie").textContent="Orden "+(f.orden||"")+(ac?" · actualizado "+cuando(f.actualizado):"")+" · se actualiza sola";
 }
 
 async function cargar(){
@@ -125,7 +243,7 @@ async function cargar(){
     const r=await fetch(RTDB+encodeURIComponent(tok)+".json",{cache:"no-store"});
     if(!r.ok)throw new Error(r.status);
     const f=await r.json();
-    if(!f){vacio("Link vencido o no válido","Los links duran unos 10 días. Pedí uno nuevo a Portal.");return}
+    if(!f){vacio("Link vencido","Los links duran unos 10 días. Pedí uno nuevo a Portal.");return}
     const s=JSON.stringify(f);if(s===ultimo)return;ultimo=s;
     render(f);
   }catch(e){if(!ultimo)vacio("No se pudo cargar","Revisá tu conexión e intentá de nuevo en un rato.")}
