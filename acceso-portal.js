@@ -243,7 +243,7 @@
      No se anotan las rutas automáticas (GPS, tablero, salud, WMS, la propia auditoría). */
   var AUD = { n: 0, ult: {}, persona: "" };
   try { AUD.persona = localStorage.getItem("pa-persona") || ""; } catch (e) {}
-  var AUD_SALTAR = /^(auditoria|hojaruta\/datos\/(gps|gps_req|gps_idx|mapas)|tablero|salud|wms_|depositos3d|\.info|presencia|torre_usuarios\/[^/]+$)/;
+  var AUD_SALTAR = /^(auditoria|hojaruta\/datos\/(gps|gps_req|gps_idx|mapas|seguimiento_vivo)|tablero|salud|wms_|depositos3d|\.info|presencia|torre_usuarios\/[^/]+$)/;
   function anotar(op, base, ruta) {
     try {
       ruta = String(ruta || "").replace(/^\/+/, "");
