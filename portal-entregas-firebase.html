@@ -3984,10 +3984,13 @@ function LinkSeguimiento({ token, factura, codigo }) {
   if (!token) return <span className="text-xs" style={{ color: "var(--slate)" }}>Link en unos minutos</span>;
   const url = "https://fabriziovischi10-a11y.github.io/ecommerceportal/seguimiento.html?t=" + token;
   const txt = "¡Hola! Podés seguir tu pedido de Portal (factura " + factura + ") acá: " + url + (codigo ? " · Código de tu pedido: " + codigo : "");
+  // mail (2026-12-01): abre el correo de la PC con asunto y mensaje listos; falta poner el mail del cliente
+  const mail = "mailto:?subject=" + encodeURIComponent("Seguimiento de tu pedido de Portal · factura " + factura) + "&body=" + encodeURIComponent(txt + "\n\nTambién podés entrar a https://fabriziovischi10-a11y.github.io/ecommerceportal/seguimiento.html y escribir tu código.\n\nPortal Distribuidora");
   return (
     <span className="flex gap-2 items-center">
       {codigo && <span className="de-mono text-xs font-semibold" style={{ color: "var(--ink)" }}>{codigo}</span>}
       <a href={"https://wa.me/?text=" + encodeURIComponent(txt)} target="_blank" rel="noreferrer" className="de-focus text-xs font-semibold" style={{ color: "#16a34a" }}>WhatsApp</a>
+      <a href={mail} className="de-focus text-xs font-semibold" style={{ color: "#2563eb" }}>Mail</a>
       <button onClick={() => { try { navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 1500); } catch (e) {} }} className="de-focus text-xs font-semibold" style={{ color: "var(--teal)" }}>{copiado ? "¡Copiado!" : "Copiar link"}</button>
       <a href={url} target="_blank" rel="noreferrer" className="de-focus text-xs font-semibold" style={{ color: "var(--slate)" }}>Ver</a>
     </span>
