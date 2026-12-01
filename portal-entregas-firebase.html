@@ -5558,7 +5558,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   const [firmaPara, setFirmaPara] = useState(null); // { ids:[facturaId], siguiente?: cliente }
   /* 2026-12-01 · Link de seguimiento: «Tomar reparto» de la zona → el cliente ve «¡Tu pedido está en camino!» y el mapa en vivo.
      seguimiento_eco_vivo/<zonaId> = { vivoId, enCaminoAt, fecha, activo } (privado: lo lee la PC para armar los links)
-     hojaruta/datos/seguimiento_vivo/<vivoId> = { zonaId, zona, enCaminoAt, activo, lat, lng, prec, at } (lo lee el link público por id) */
+     hojaruta/datos/seguimiento_vivo/<vivoId> = { zonaId, zona, enCaminoAt, activo } (lo lee el link público por id). La posición del camión sale del GPS LoJack (la pone la PC por patente de la zona). */
   const [vivoEco, setVivoEco] = useState(null);
   const [tomandoReparto, setTomandoReparto] = useState(false);
   const vivoRef = useRef(null);
@@ -5616,7 +5616,6 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
           }
         }
 
-        vivoPos(ubic);
         await ref.set({
           fecha: hoy,
           ultima: punto,
@@ -5652,7 +5651,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   }, [db, zonaId]);
   const tomarRepartoEco = async () => {
     if (!db || !zona || tomandoReparto) return;
-    if (!window.confirm("¿Salís a repartir «" + zona.nombre + "»?\n\nLos clientes con link de seguimiento van a ver que su pedido está en camino y la ubicación de este celular.")) return;
+    if (!window.confirm("¿Salís a repartir «" + zona.nombre + "»?\n\nLos clientes con link de seguimiento van a ver que su pedido está en camino y el camión en el mapa (GPS LoJack).")) return;
     setTomandoReparto(true);
     try {
       const bytes = new Uint8Array(15); (window.crypto || window.msCrypto).getRandomValues(bytes);
@@ -5662,13 +5661,12 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
       const ptr = { vivoId, enCaminoAt: ahora, fecha: fechaLocalHoy(), activo: true };
       await db.doc("seguimiento_eco_vivo/" + zonaId).set(ptr);
       vivoRef.current = ptr; setVivoEco(ptr);
-      vivoPos(await obtenerUbicacion());
     } catch (e) { window.alert("No se pudo avisar que salís en camino. Revisá la conexión y probá de nuevo."); }
     setTomandoReparto(false);
   };
   const dejarDeCompartirEco = async (sinPreguntar) => {
     const v = vivoRef.current; if (!db || !v) return;
-    if (!sinPreguntar && !window.confirm("¿Dejar de compartir la ubicación? Los clientes ya no van a ver el camión en el mapa.")) return;
+    if (!sinPreguntar && !window.confirm("¿Terminar el reparto de esta zona? Los clientes ya no van a ver el camión en el mapa.")) return;
     const fin = new Date().toISOString();
     try { await db.doc("hojaruta/datos/seguimiento_vivo/" + v.vivoId).set({ activo: false, finAt: fin }, { merge: true }); await db.doc("seguimiento_eco_vivo/" + zonaId).set({ activo: false, finAt: fin }, { merge: true }); } catch (e) {}
   };
@@ -5680,8 +5678,8 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   const tarjetaReparto = !zona ? null : (vivoEco && vivoEco.activo) ? (
     <div className="rounded-2xl p-3 mt-3 flex items-center justify-between gap-3" style={{ background: "#e8f8ee", border: "2px solid #22c55e" }}>
       <div className="min-w-0"><p className="text-sm font-semibold" style={{ color: "#15803d" }}>🚚 En camino desde las {horaHM(vivoEco.enCaminoAt)} h</p>
-        <p className="text-xs" style={{ color: "var(--slate)" }}>Los clientes ven el camión en el mapa. Dejá la app abierta.</p></div>
-      <button onClick={() => dejarDeCompartirEco(false)} className="de-focus text-xs font-semibold shrink-0 rounded-lg px-2 py-1.5 border" style={{ borderColor: "var(--line)", background: "var(--card)" }}>Dejar de compartir</button>
+        <p className="text-xs" style={{ color: "var(--slate)" }}>Los clientes ven el camión en el mapa (GPS LoJack).</p></div>
+      <button onClick={() => dejarDeCompartirEco(false)} className="de-focus text-xs font-semibold shrink-0 rounded-lg px-2 py-1.5 border" style={{ borderColor: "var(--line)", background: "var(--card)" }}>Terminar reparto</button>
     </div>
   ) : (
     <button onClick={tomarRepartoEco} disabled={tomandoReparto} className="de-focus w-full mt-3 rounded-2xl px-4 py-3 font-bold text-base" style={{ background: "#FED501", color: "#0B1B3D", border: "2px solid #0B1B3D" }}>
