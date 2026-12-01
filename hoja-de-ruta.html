@@ -2304,8 +2304,12 @@ function pkPrevia(lineas,M){const cons=pkConsolidar(lineas,M.cat,M.pas),cat=M.ca
   out.pas.sort((a,b)=>a.orden-b.orden);return out}
 const pkZonaOpts=v=>S.zonas.filter(z=>isActive(z)||z.id===v).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),undefined,{numeric:true})).map(z=>[z.id,zonaTR(z.id)]);
 const pkSucOpts=v=>S.sucursales.filter(x=>isActive(x)||x.id===v).slice().sort(sucCmp).map(x=>[x.id,sucN(x)]);
+/* 2026-12-01: también ECOMMERCE. Zonas de la app Ecommerce (Firestore raíz meta/zonas, vía window.ECO). Pedido "e_<zonaEcoId>_<ts>",
+   canal "Ecommerce", ecoZonaId. El link de seguimiento de Ecommerce toma el inicio de este picking como «Estamos preparando tu pedido». */
+let PK_ECOZ=null;
+async function pkEcoZonas(){if(PK_ECOZ)return PK_ECOZ;const d=window.ECO?await window.ECO.doc("meta/zonas").get():null;PK_ECOZ=((d&&d.exists&&d.data().list)||[]).map(z=>[z.id,z.nombre||z.id]);return PK_ECOZ}
 function formPkImp(prev){let files=[],M=null,mErr="";
-  const v=prev?{modo:prev.sucursalId&&!prev.zonaId?"Sucursal":"Zona",zonaId:prev.zonaId||"",sucursalId:prev.sucursalId||"",guiaNro:prev.guiaNro||(prev.guiasNro||[]).join(", "),fecha:prev.fecha||today()}:{modo:"Zona",fecha:today()};
+  const v=prev?{modo:prev.canal==="Ecommerce"?"Ecommerce":prev.sucursalId&&!prev.zonaId?"Sucursal":"Zona",ecoZonaId:prev.ecoZonaId||"",zonaId:prev.zonaId||"",sucursalId:prev.sucursalId||"",guiaNro:prev.guiaNro||(prev.guiasNro||[]).join(", "),fecha:prev.fecha||today()}:{modo:"Zona",fecha:today()};
   const lineas=()=>files.filter(f=>f.P).flatMap(f=>f.P.lineas),guiasN=()=>[...new Set(files.filter(f=>f.P).flatMap(f=>f.P.guias.map(g=>g.nro)))];
   const draw=()=>{const box=$("f_pkprev");if(!box)return;
     if(!files.length){box.innerHTML='<span class="mu">Elegí el Excel de la guía (el mismo que sacás del sistema, hoja «remitosdet», o una planilla con columnas <b>código</b> y <b>cantidad</b>). Puede traer una o varias guías: se suman por código.</span>'+(prev?'<div class="banner" style="margin-top:8px">'+IC.alert+' <span>Re-enviar <b>no borra lo piqueado</b>: se actualizan las cantidades, se agregan los productos nuevos y los que ya no están quedan quitados.</span></div>':"");return}
@@ -2321,12 +2325,14 @@ function formPkImp(prev){let files=[],M=null,mErr="";
     box.innerHTML=h};
   openForm({title:prev?"Re-enviar a picking · "+pkDestN(prev):"Cargar guías de Excel",color:"c-nov",values:v,ok:prev?"Pedido de picking actualizado":"Pedido enviado a picking",saveLabel:prev?"Actualizar picking":"Enviar a picking",
     fields:[{k:"archivo",label:"Excel de la guía",type:"file",multiple:true,accept:".xls,.xlsx,.csv",full:true},
-      {k:"modo",label:"Para",type:"seg",options:["Zona","Sucursal"],two:true,help:"Zona de preventa (las del TMS) o sucursal"},{k:"fecha",label:"Fecha",type:"date",req:true},
+      {k:"modo",label:"Para",type:"seg",options:["Zona","Sucursal","Ecommerce"],two:true,help:"Zona de preventa (las del TMS), sucursal o zona de Ecommerce"},{k:"fecha",label:"Fecha",type:"date",req:true},
+      {k:"ecoZonaId",label:"Zona de Ecommerce",type:"select",blank:"Elegí la zona de Ecommerce",full:true,options:()=>(PK_ECOZ||[]).concat(v.ecoZonaId&&!(PK_ECOZ||[]).some(x=>x[0]===v.ecoZonaId)?[[v.ecoZonaId,(prev&&prev.zona)||v.ecoZonaId]]:[]),help:"Las zonas de la app de Ecommerce. El link de seguimiento del cliente pasa a «Estamos preparando tu pedido» cuando empieza este picking."},
       {k:"zonaId",label:"Zona",type:"select",blank:"Elegí la zona",full:true,options:()=>pkZonaOpts(v.zonaId),help:"Las zonas del TMS: al armar la orden de carga y elegir esta zona, aparece este pedido."},
       {k:"sucursalId",label:"Sucursal",type:"select",blank:"Elegí la sucursal",full:true,options:()=>pkSucOpts(v.sucursalId)},
       {k:"guiaNro",label:"N° de guía",full:true,ph:"Ej.: 0001-00012345",help:"El número de la guía de la sucursal: aparece en Picking, en Control y en el TMS. Si son varias, separalas con coma."},
       {k:"pkprev",type:"html",cls:"guiabox"}],
-    after:F=>{const modo=()=>{const m=(F.querySelector('input[name="modo"]:checked')||{}).value||"Zona";F.querySelector('[data-f="zonaId"]').hidden=m!=="Zona";F.querySelector('[data-f="sucursalId"]').hidden=m!=="Sucursal";F.querySelector('[data-f="guiaNro"]').hidden=m!=="Sucursal"};
+    after:F=>{const modo=()=>{const m=(F.querySelector('input[name="modo"]:checked')||{}).value||"Zona";F.querySelector('[data-f="zonaId"]').hidden=m!=="Zona";F.querySelector('[data-f="sucursalId"]').hidden=m!=="Sucursal";F.querySelector('[data-f="guiaNro"]').hidden=m!=="Sucursal";F.querySelector('[data-f="ecoZonaId"]').hidden=m!=="Ecommerce"};
+      pkEcoZonas().then(L=>{const sel=F.elements.ecoZonaId;if(!sel)return;const cur=sel.value||v.ecoZonaId||"";sel.innerHTML='<option value="">Elegí la zona de Ecommerce</option>'+L.map(([id,n])=>'<option value="'+esc(id)+'"'+(id===cur?" selected":"")+'>'+esc(n)+'</option>').join("");if(!cur&&L.length===1)sel.value=L[0][0]}).catch(()=>{});
       F.querySelectorAll('input[name="modo"]').forEach(r=>r.addEventListener("change",modo));modo();draw();
       pkMaestro().then(x=>{M=x;draw()}).catch(e=>{mErr=e.message;draw()});
       F.elements.archivo.addEventListener("change",async()=>{const list=[...F.elements.archivo.files];files=[];$("f_pkprev").innerHTML='<span class="mu">Leyendo…</span>';
@@ -2337,6 +2343,13 @@ function formPkImp(prev){let files=[],M=null,mErr="";
         if(!F.elements.guiaNro.value.trim()&&guiasN().length)F.elements.guiaNro.value=guiasN().join(", ");
         draw()})},
     save:async d=>{const L=lineas();if(!L.length){ferr("Elegí el Excel de la guía (con productos y cantidades).");return false}
+      const eco=d.modo==="Ecommerce";
+      if(eco){if(!d.ecoZonaId){ferr("Elegí la zona de Ecommerce.");return false}
+        const zn=((PK_ECOZ||[]).find(x=>x[0]===d.ecoZonaId)||[])[1]||d.ecoZonaId,dest="Ecommerce · "+zn,id=prev?prev.id:"e_"+pkKey(d.ecoZonaId)+"_"+Date.now();
+        const cab={origen:"excel",canal:"Ecommerce",zonaId:null,ecoZonaId:d.ecoZonaId,zona:dest,sucursalId:null,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:guiasN().length?guiasN().slice(0,200):null,guiaNro:null};
+        const f=await pkGuardarPedido(id,cab,L);UI.pk.t=0;pkCargarLista(true);
+        MF.ok=(f.nuevo?"Pedido de Ecommerce enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos");
+        if(UI.route!=="pkguias")location.hash="#pkguias";return}
       const z=d.modo!=="Sucursal";if(z&&!d.zonaId){ferr("Elegí la zona.");return false}if(!z&&!d.sucursalId){ferr("Elegí la sucursal.");return false}
       const gTxt=String(d.guiaNro||"").trim();if(!z&&!gTxt){ferr("Poné el número de guía de la sucursal.");return false}
       const dest=z?zonaT(d.zonaId):sucT(d.sucursalId),G=[...new Set((z?[]:gTxt.split(/[,;\s]+/).filter(Boolean)).concat(guiasN()))],id=prev?prev.id:(z?"z_"+pkKey(d.zonaId):"s_"+pkKey(d.sucursalId))+"_"+Date.now();
