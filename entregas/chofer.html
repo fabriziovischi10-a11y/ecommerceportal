@@ -684,24 +684,34 @@
     if (VIVO.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(VIVO.watch);
     VIVO.watch = null; VIVO.ultimo = null; try { if (VIVO.lock) VIVO.lock.release(); } catch (e) {} VIVO.lock = null; vivoAviso();
   }
+  /* 2026-12-01 (tarde): la ubicación del camión ya NO sale del celular: la pone la PC con el GPS LoJack (por patente).
+     «Tomar reparto» solo marca «en camino»; «Terminar reparto» (o cerrar la ruta) lo apaga. */
   function tomarReparto(ruta) {
     var v = vivoId(ruta), cambios = { enCaminoAt: GE.ahora(), enCaminoPor: (S.driver && S.driver.name) || "" };
     return GE.actualizar("routes", ruta.id, cambios).then(function () {
       Object.assign(ruta, cambios);
       if (!v) return;
       var d = vivoDoc(v.id);
-      VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
       if (d) return d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: new Date().toISOString(), activo: true, finAt: null }, { merge: true });
-    }).then(function () { VIVO.ultimo = null; vivoArrancar(); });
+    });
   }
   function dejarDeCompartir(ruta, porCierre) {
-    var v = vivoId(ruta); if (!v || !VIVO.activos[v.id]) return Promise.resolve();
-    delete VIVO.activos[v.id]; vivoGuardarLS();
-    if (!Object.keys(VIVO.activos).length) vivoParar(); else vivoAviso();
+    var v = vivoId(ruta); if (!v || !ruta.enCaminoAt) return Promise.resolve();
+    if (VIVO.activos[v.id]) { delete VIVO.activos[v.id]; vivoGuardarLS(); if (!Object.keys(VIVO.activos).length) vivoParar(); }
     var d = vivoDoc(v.id);
     return d ? d.set({ activo: false, finAt: new Date().toISOString(), finPor: porCierre ? "ruta cerrada" : "chofer" }, { merge: true }).catch(function () {}) : Promise.resolve();
   }
   function vistaEnCamino(ruta) {
+    if (!ruta || ruta.status === "completed") return "";
+    var v = vivoId(ruta);
+    if (!ruta.enCaminoAt) return '<section class="card sec" style="border:2px solid #FFD100"><div class="sec-cab"><div><h2>¿Salís a repartir esta zona?</h2>' +
+      '<div class="small muted">Al tocar «Tomar reparto», a los clientes con link de seguimiento les aparece <b>«Tu pedido está en camino»</b> y ven el camión en el mapa con el GPS LoJack.</div></div></div>' +
+      '<button class="btn btn-primary" style="width:100%;font-size:1.05rem;padding:.9rem" data-acc="tomarReparto"' + (S.ocupado.camino ? " disabled" : "") + '>🚚 ' + (S.ocupado.camino ? "Avisando…" : "Tomar reparto · salgo en camino") + '</button></section>';
+    return '<section class="card sec" style="border:2px solid #22c55e"><div class="sec-cab"><div><h2>En camino desde las ' + esc(GE.hora(ruta.enCaminoAt)) + '</h2>' +
+      '<div class="small muted">' + (v ? "Los clientes ven que su pedido está en camino y el camión en el mapa (GPS LoJack)." : "Esta zona no vino del TMS: no tiene link de seguimiento.") + '</div></div></div>' +
+      (v ? '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Terminar reparto</button>' : "") + '</section>';
+  }
+  function vistaEnCaminoCelularViejo(ruta) {
     if (!ruta || ruta.status === "completed") return "";
     var v = vivoId(ruta), comp = v && VIVO.activos[v.id];
     if (!ruta.enCaminoAt) return '<section class="card sec" style="border:2px solid #FFD100"><div class="sec-cab"><div><h2>¿Salís a repartir esta zona?</h2>' +
@@ -712,7 +722,7 @@
       (v ? (comp ? '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Dejar de compartir la ubicación</button>' : '<button class="btn btn-primary" style="width:100%" data-acc="seguirCamino">📍 Compartir la ubicación desde este celular</button>') : "") + '</section>';
   }
   // al abrir la app: si había zonas en camino (y siguen abiertas), retoma el GPS
-  if (Object.keys(VIVO.activos).length) setTimeout(vivoArrancar, 1500);
+  if (Object.keys(VIVO.activos).length) { VIVO.activos = {}; vivoGuardarLS(); }   // (antes se compartía el GPS del celular)
 
   function render() {
     var n = paso(), ruta = rutaActual(), cli = clienteActual();
@@ -999,7 +1009,7 @@
     },
     tomarReparto: function () {
       var ruta = rutaActual(); if (!ruta || S.ocupado.camino) return;
-      if (!confirm("¿Salís a repartir «" + (ruta.zoneName || "esta zona") + "»?\n\nLos clientes van a ver que su pedido está en camino y la ubicación de este celular. Permití la ubicación cuando te la pida.")) return;
+      if (!confirm("¿Salís a repartir «" + (ruta.zoneName || "esta zona") + "»?\n\nLos clientes van a ver que su pedido está en camino y el camión en el mapa (GPS LoJack).")) return;
       S.ocupado.camino = true; render();
       tomarReparto(ruta).then(function () { GE.toast("¡Listo! Los clientes ya ven que su pedido está en camino."); })
         .catch(errorToast("No se pudo avisar que salís en camino.")).then(function () { S.ocupado.camino = false; render(); });
@@ -1012,7 +1022,7 @@
     },
     pararCamino: function () {
       var ruta = rutaActual(); if (!ruta) return;
-      if (!confirm("¿Dejar de compartir la ubicación? Los clientes ya no van a ver el camión en el mapa.")) return;
+      if (!confirm("¿Terminar el reparto de esta zona? Los clientes ya no van a ver el camión en el mapa.")) return;
       dejarDeCompartir(ruta).then(render);
     },
     cerrarRuta: function () {
