@@ -235,7 +235,8 @@ function vacio(t,m){$("#hero").innerHTML='<div class="ilus">'+ILUS.alerta+'</div
 
 function render(f){
   FICHA=f;
-  const P=Object.assign({},f.pasos||{}),E=f.entrega,esPrev=f.tipo==="preventa";
+  // ecommerce (2026-12-01): mismo «en camino» que preventa (el chofer toca «Tomar reparto»), sin pasos de carga/salida del camión
+  const esEco=f.tipo==="ecommerce",P=Object.assign({},f.pasos||{}),E=f.entrega,esPrev=f.tipo==="preventa"||esEco;
   // datos en vivo del chofer (más nuevos que la ficha, que se arma cada 10 min)
   let camion=f.camion;
   if(VIVO){if(VIVO.enCaminoAt)P.enCamino=VIVO.enCaminoAt;
@@ -248,22 +249,29 @@ function render(f){
   // etapa actual (0..3) y textos
   let et=viaje?3:prep?2:bajado?1:0, il=["solicitado","bajado","preparacion","viaje"][et], tit, sub, fin=false;
   if(et===0){tit="Pedido solicitado";sub="Recibimos tu pedido y lo estamos procesando."}
-  if(et===1){tit="Pedido bajado";sub="Tu pedido ya está en la orden de entrega del día."}
+  if(et===1){tit=esEco?"Pedido facturado":"Pedido bajado";sub=esEco?"Ya está en la planilla de entrega.":"Tu pedido ya está en la orden de entrega del día."}
   if(et===2){tit=P.salio&&esPrev?"Salió del depósito":P.cargado?"Pedido listo y cargado":"Estamos preparando tu pedido";
-    sub=P.salio&&esPrev?"El camión salió "+cuando(P.salio)+". Te avisamos cuando el chofer arranque tu reparto.":P.cargado?"Ya está arriba del camión, a punto de salir.":"Empezamos a armar tu pedido en el depósito"+(P.preparando&&P.preparando!==true?" ("+cuando(P.preparando)+")":"")+"."}
+    sub=P.salio&&esPrev?"El camión salió "+cuando(P.salio)+". Te avisamos cuando el chofer arranque tu reparto.":P.cargado?"Ya está arriba del camión, a punto de salir.":esEco?"Lo estamos armando para el reparto. Te avisamos cuando salga en camino.":"Empezamos a armar tu pedido en el depósito"+(P.preparando&&P.preparando!==true?" ("+cuando(P.preparando)+")":"")+"."}
   if(et===3){tit="¡Tu pedido está en camino!";sub=(esPrev?"El chofer salió a repartir "+cuando(P.enCamino)+". ":"Salió "+cuando(P.salio)+". ")+(camion?"Seguilo en el mapa.":"Va hacia tu dirección.")}
   if(entregado){il="entregado";fin=true;tit=E.estado==="Entregado"?"¡Pedido entregado!":E.estado;sub=E.at?"Entregado "+cuando(E.at):"El chofer marcó la entrega."}
   else if(malo){il="alerta";tit=E.estado;sub=(E.motivo?E.motivo+" · ":"")+"Comunicate con Portal para coordinar."}
   else if(P.volvio){il="entregado";fin=true;tit="Viaje terminado";sub="El camión ya completó el recorrido."}
   const hecho=[!!solicitado,bajado,prep,viaje];
   const segs=hecho.map((h,i)=>{const cls=fin||entregado?"lleno":i<et?"lleno":i===et?"ahora":"";return'<div class="seg '+cls+'"><i></i></div>'}).join("");
-  const etq=ETAPAS.map((t,i)=>'<span class="'+(i===et&&!fin?"si":i<=et||fin?"ya":"")+'">'+t+'</span>').join("");
+  const ETQ=esEco?["Pedido recibido","Facturado","En preparación","En camino"]:ETAPAS;
+  const etq=ETQ.map((t,i)=>'<span class="'+(i===et&&!fin?"si":i<=et||fin?"ya":"")+'">'+t+'</span>').join("");
   const heroHTML='<div class="ilus" aria-hidden="true">'+ILUS[il]+'</div><h1>'+esc(tit)+'</h1><p>'+esc(sub)+'</p>'
-    +'<div class="barra" role="progressbar" aria-label="Avance del pedido" aria-valuemin="1" aria-valuemax="4" aria-valuenow="'+(et+1)+'" aria-valuetext="'+esc(fin?"Terminado":ETAPAS[et])+'">'+segs+'</div><div class="etq">'+etq+'</div>';
+    +'<div class="barra" role="progressbar" aria-label="Avance del pedido" aria-valuemin="1" aria-valuemax="4" aria-valuenow="'+(et+1)+'" aria-valuetext="'+esc(fin?"Terminado":(esEco?["Pedido recibido","Facturado","En preparación","En camino"]:ETAPAS)[et])+'">'+segs+'</div><div class="etq">'+etq+'</div>';
   const h=$("#hero");if(h.dataset.k!==il+"|"+tit+"|"+sub){h.innerHTML=heroHTML;h.dataset.k=il+"|"+tit+"|"+sub}
   h.classList.toggle("fin",!!fin);
   // Detalle
-  const pasos=[
+  const pasos=esEco?[
+    {t:"Pedido recibido",h:solicitado,ok:true},
+    {t:"Pedido facturado",h:P.emitida,ok:bajado},
+    {t:"Preparando tu pedido",h:P.preparando,ok:prep},
+    {t:"En camino (el chofer tomó el reparto)",h:P.enCamino,ok:!!P.enCamino},
+    {t:entregado||malo?E.estado:"Entregado",h:E&&E.at,ok:!!entregado,alerta:!!malo}
+  ]:[
     {t:"Pedido solicitado",h:solicitado,ok:true},
     {t:"Pedido bajado",h:P.emitida,ok:bajado},
     {t:"En preparación",h:P.preparando,ok:prep},
@@ -308,7 +316,7 @@ function render(f){
     }else{marca.setLatLng(ll);mapa.panTo(ll,{animate:true})}
   }
   const ac=fecha(f.actualizado);
-  $("#pie").textContent="Orden "+(f.orden||"")+(ac?" · actualizado "+cuando(f.actualizado):"")+" · se actualiza sola";
+  $("#pie").textContent=(esEco?"Factura ":"Orden ")+(f.orden||"")+(ac?" · actualizado "+cuando(f.actualizado):"")+" · se actualiza sola";
 }
 
 async function cargar(){
