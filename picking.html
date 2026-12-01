@@ -1211,10 +1211,10 @@ function supTarjeta(){const n=supPendientes().length;
 function supParaAprobar(){const L=supPendientes();if(!L.length)return'<div class="card sup-ok">✓ No hay nada para aprobar.</div>';
   return'<div class="card sup-pend"><h3 style="margin:0 0 8px">⛔ Para aprobar · '+L.length+'</h3>'+L.map(x=>{const s=CTL_ETAPAS.find(e=>ctlSobPend(x,e).length),cs=(x.control||{})[s]||{},P=ctlSobPend(x,s);
     return'<div class="sup-it"><div><b>'+esc(pedTit(x))+'</b><div class="small muted">Controla '+esc(cs.controlador||"—")+' · '+pl(P.length,"sobrante","sobrantes")+': '+esc(P.slice(0,3).map(o=>fN(o.u)+" u "+o.d).join(" · "))+(P.length>3?"…":"")+'</div></div><button class="btn btn-sm" style="border-color:var(--rose);color:var(--rose)" data-a="ctl-sob-ok" data-id="'+esc(x.id)+'">Revisar y aprobar</button></div>'}).join("")+'</div>'}
-function vSuper(){const T=[["pedidos","Pedidos"],["controles","Controles"],["tiempos","Tiempos"],["faltantes","Faltantes"],["integrantes","Integrantes"],["categorias","Categorías"],["wms","Productos nuevos"],["ajustes","Ajustes"]];
+function vSuper(){const T=[["pedidos","Pedidos"],["controles","Controles"],["tiempos","Tiempos"],["faltantes","Faltantes"],["integrantes","Integrantes"],["categorias","Categorías"],["wms","Productos nuevos"],["venc","Vencimientos"],["ajustes","Ajustes"]];
   let h='<div class="fila entre"><h1>Supervisión</h1><div class="fila" style="gap:6px">'+(ST.supNombre?'<span class="small muted" style="align-self:center">'+esc(ST.supNombre)+'</span>':"")+'<button class="btn btn-sm" data-a="salir-super">Salir</button></div></div>'
     +supParaAprobar()+'<div class="tabs">'+T.map(t=>'<button class="tab'+(ST.superTab===t[0]?" on":"")+'" data-a="stab" data-v="'+t[0]+'">'+t[1]+'</button>').join("")+'</div>';
-  return h+({pedidos:sPedidos,controles:sControles,tiempos:sTiempos,faltantes:sFaltantes,integrantes:sIntegrantes,categorias:sCategorias,wms:sWms,ajustes:sAjustes}[ST.superTab]||sPedidos)()}
+  return h+({pedidos:sPedidos,controles:sControles,tiempos:sTiempos,faltantes:sFaltantes,integrantes:sIntegrantes,categorias:sCategorias,wms:sWms,venc:sVenc,ajustes:sAjustes}[ST.superTab]||sPedidos)()}
 const pasillosDePed=x=>Object.keys(x.pasillos||{}).filter(p=>activas(x.pasillos[p]).length).sort((a,b)=>(pasDe(a).orden||0)-(pasDe(b).orden||0));
 const pedListo=x=>{const P=pasillosDePed(x);return P.length&&P.every(p=>x.pasillos[p].estado==="listo")};
 function sPedidos(){const L=Object.values(ST.pedidos).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||""))||pedOrd(b).localeCompare(pedOrd(a)));
@@ -1342,13 +1342,57 @@ async function wmsPasillo(k,p){const ps=p?pasDe(p):null,[a,b]=String(((ps&&ps.ca
   listaPasillos().forEach(q=>{if(q.codigos&&q.codigos[k]&&q.id!==p)upd["pasillos/"+q.id+"/codigos/"+k]=null});
   if(ps&&!(ps.cats||[]).length)upd["pasillos/"+p+"/codigos/"+k]=true;   // pasillo sin categorías (Cuartito): va por su lista de códigos
   await db.ref("picking").update(upd)}
+/* TRAZABILIDAD DE VENCIMIENTOS (2026-12-01): cada fecha cargada por los pickeadores, en pedidos activos y archivados.
+   Una fila por fecha (lote): pedido, destino, guía/orden, producto, vencimiento, unidades, pasillo, quién, cómo y cuándo. */
+const VENC_MET = { teclado: "Escrita", voz: "Dictada", foto: "Foto", gs1: "Escaneada (GS1)", wms: "Sugerida WMS" };
+function filasVenc() {
+  const out = [], vistos = new Set();
+  [[ST.pedidos, false], [ST.archivo || {}, true]].forEach(([fuente, arch]) => Object.values(fuente || {}).forEach(x => {
+    if (!x || vistos.has(x.id)) return; vistos.add(x.id);
+    Object.keys(x.pasillos || {}).forEach(p => activas(x.pasillos[p]).forEach(l => {
+      const v = l.venc; if (!v || !v.lotes) return;
+      v.lotes.forEach(lo => out.push({ x, arch, p, l, f: lo.f, q: Number(lo.q) || 0, v }));
+    }));
+  }));
+  return out.sort((a, b) => String(b.x.fecha || "").localeCompare(String(a.x.fecha || "")) || String(b.v.at || "").localeCompare(String(a.v.at || "")));
+}
+function vencEstado(f) { const d = Math.round((new Date(f) - new Date(hoyISO())) / 864e5); return d < 0 ? ["Vencido", "var(--rose)"] : d <= VENC_PRONTO_DIAS ? ["Vence en " + pl(d, "día", "días"), "var(--orange)"] : ["", ""]; }
+const destVenc = x => x.zona || (x.destinos || []).join(", ") || "";
+function sVenc() {
+  if (ST.archivo == null && !ST.archivoCargando) cargarArchivo();
+  const z = ST.vz || (ST.vz = { q: "", solo: "" });
+  const t = ctlNorm(z.q || "");
+  let F = filasVenc();
+  const sinF = []; Object.values(ST.pedidos).forEach(x => Object.keys(x.pasillos || {}).forEach(p => activas(x.pasillos[p]).forEach(l => { if (Number(l.tomado) > 0 && !(l.venc && l.venc.lotes) && vencObligatorio(l)) sinF.push({ x, p, l }); })));
+  if (t) F = F.filter(r => ctlNorm(r.l.d + " " + r.l.c + " " + pedTit(r.x) + " " + destVenc(r.x) + " " + (r.v.por || "") + " " + fV(r.f)).includes(t));
+  if (z.solo === "alerta") F = F.filter(r => vencEstado(r.f)[0]);
+  const nV = F.filter(r => r.f < hoyISO()).length;
+  let h = '<div class="card"><p class="small muted" style="margin-top:0">Cada fecha de vencimiento que cargaron los pickeadores: en qué pedido salió, a qué destino, quién la cargó, cómo y cuándo. Incluye los pedidos archivados' + (ST.archivoCargando ? " (cargando…)" : "") + '.</p>'
+    + '<div class="fila" style="flex-wrap:nowrap;gap:8px"><input id="vz-q" placeholder="Buscar producto, código, pedido, destino, persona o fecha" value="' + esc(z.q || "") + '" data-a2="vz-q"><select data-a2="vz-solo" style="width:150px;flex:none"><option value="">Todas</option><option value="alerta"' + (z.solo === "alerta" ? " selected" : "") + '>Vencidas o por vencer</option></select></div>'
+    + '<div class="fila entre" style="margin-top:8px"><span class="small">' + pl(F.length, "fecha cargada", "fechas cargadas") + (nV ? ' · <b style="color:var(--rose)">' + pl(nV, "vencida", "vencidas") + '</b>' : "") + '</span><button class="btn btn-sm" data-a="venc-xlsx">Descargar Excel</button></div></div>';
+  if (sinF.length) h += '<div class="card" style="margin-top:10px;border-left:6px solid var(--amber)"><h3>Sin fecha en rubros obligatorios (' + sinF.length + ')</h3><p class="small muted" style="margin-top:0">Piqueados antes de que la fecha fuera obligatoria, o desde un celular con la versión vieja.</p>'
+    + sinF.slice(0, 20).map(r => '<div class="small" style="padding:3px 0;border-bottom:1px solid var(--border)"><b>' + esc(pedTit(r.x)) + '</b> · ' + esc(r.l.d) + ' <span class="muted">(' + esc(r.l.c) + ' · ' + esc(r.l.por || "") + ')</span></div>').join("") + '</div>';
+  h += '<div class="card" style="margin-top:10px;padding:.4rem .6rem">' + (F.length ? '<table class="tabla"><thead><tr><th>Producto</th><th>Vence</th><th class="num">u</th><th>Pedido / quién</th></tr></thead><tbody>'
+    + F.slice(0, 300).map(r => { const [et, col] = vencEstado(r.f);
+      return '<tr><td>' + esc(r.l.d) + '<div class="small muted mono">' + esc(r.l.c) + '</div></td><td><b' + (col ? ' style="color:' + col + '"' : "") + '>' + fV(r.f) + '</b>' + (et ? '<div class="small" style="color:' + col + '">' + esc(et) + '</div>' : "") + '</td><td class="num mono">' + fN(r.q) + '</td>'
+        + '<td class="small"><b>' + esc(pedTit(r.x)) + '</b>' + (r.arch ? ' <span class="muted">(archivado)</span>' : "") + '<div class="muted">' + esc(destVenc(r.x)) + (r.x.ordenNro ? ' · Orden ' + esc(r.x.ordenNro) : "") + '</div><div class="muted">' + esc(r.v.por || "") + ' · ' + esc(pasDe(r.p).nombre) + ' · ' + esc(VENC_MET[r.v.metodo] || r.v.metodo || "") + ' · ' + esc(fHora(r.v.at)) + '</div></td></tr>'; }).join("")
+    + '</tbody></table>' + (F.length > 300 ? '<p class="small muted">Se muestran las 300 más recientes; el Excel trae todas.</p>' : "") : '<div class="vacio">Todavía no hay fechas cargadas' + (t || z.solo ? " con ese filtro" : "") + '.</div>') + '</div>';
+  return h;
+}
+async function exportarVenc() {
+  if (ST.archivo == null) await cargarArchivo();
+  const A = [["Fecha pedido", "Pedido", "Destino", "Guía", "Orden", "Archivado", "Pasillo", "Código", "Producto", "Vencimiento", "Estado", "Unidades con esa fecha", "Unidades tomadas", "Cargó", "Cómo", "Hora de carga"]];
+  filasVenc().forEach(r => A.push([fFecha(r.x.fecha) || "", pedTit(r.x), destVenc(r.x), guiaTxt(r.x) || "", r.x.ordenNro || "", r.arch ? "Sí" : "No", pasDe(r.p).nombre, r.l.c, r.l.d, fV(r.f), vencEstado(r.f)[0] || "OK", r.q, Number(r.l.tomado) || 0, r.v.por || "", VENC_MET[r.v.metodo] || r.v.metodo || "", fHora(r.v.at)]));
+  try { await cargarXLSX(); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(A), "Vencimientos"); XLSX.writeFile(wb, "Vencimientos picking " + hoyISO() + ".xlsx"); toast("Excel descargado"); }
+  catch (e) { toast("No se pudo armar el Excel: " + e.message, "err"); }
+}
 function sAjustes(){const vc=(ST.config&&ST.config.vencCats)||VENC_CATS_DEF;return'<div class="card" style="margin-bottom:10px"><h3>Vencimiento obligatorio</h3><p class="small muted" style="margin-top:0">Rubros en los que el pickeador tiene que cargar la fecha de vencimiento («Categoría» o «Categoría>Subcategoría», separados por coma). En el resto puede seguir «Sin fecha».</p><div class="fila" style="flex-wrap:nowrap"><input id="vc-cats" value="'+esc(vc.join(", "))+'"><button class="btn btn-primary" data-a="vc-cats">Guardar</button></div></div>'
   +'<div class="card"><h3>PIN de supervisión</h3><p class="small muted" style="margin-top:0">Es solo para que los chicos no entren por error: no es una contraseña segura (cualquiera con conocimientos lo puede ver).</p><div class="fila" style="flex-wrap:nowrap"><input id="pin-n" inputmode="numeric" placeholder="PIN nuevo"><button class="btn btn-primary" data-a="pin-set">Guardar</button></div></div>'
   +'<div class="card" style="margin-top:10px"><h3>Datos</h3><p class="small muted" style="margin:0">Ubicaciones del WMS: '+esc(ST.ubicFecha||"—")+' · Catálogo: '+fN(Object.keys(ST.cat||{}).length)+' productos.</p><button class="btn btn-sm" style="margin-top:8px" data-a="recargar-cat">Volver a bajar el catálogo</button></div>'}
 /* ---------- Tiempos: rendimiento por integrante y por pedido (pedidos activos + archivados) ---------- */
 function cargarArchivo(){ST.archivoCargando=true;
   return R("archivo").once("value").then(s=>{ST.archivo=s.val()||{}}).catch(e=>{console.error(e);ST.archivo=ST.archivo||{};toast("No se pudo leer el archivo: "+e.message,"err")})
-    .then(()=>{ST.archivoCargando=false;if(ST.vista==="super"&&(ST.superTab==="tiempos"||ST.superTab==="controles"))render()})}
+    .then(()=>{ST.archivoCargando=false;if(ST.vista==="super"&&(ST.superTab==="tiempos"||ST.superTab==="controles"||ST.superTab==="venc"))render()})}
 function nombreInt(k){for(const p of Object.keys(ST.pasillos)){const i=(ST.pasillos[p].integrantes||{})[k];if(i&&i.nombre)return i.nombre}return""}
 function periodoTz(){const z=ST.tz,h=new Date();h.setHours(0,0,0,0);let d=h.getTime(),hasta=d+864e5,et="Hoy";
   if(z.per==="7d"){const a=new Date(h);a.setDate(a.getDate()-6);d=a.getTime();et="Últimos 7 días"}
@@ -1640,6 +1684,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
       m.querySelectorAll("[data-mv]").forEach(x=>x.onclick=async()=>{await agregarCats(x.dataset.mv,[c]);cerrarModal();toast("Movida a "+pasDe(x.dataset.mv).nombre)});
       m.querySelector("#cm-del").onclick=async()=>{await R("pasillos/"+p+"/cats").set((ST.pasillos[p].cats||[]).filter((z,j)=>j!==i));cerrarModal();toast("Categoría quitada")};break}
     case"cat-add":{const c=$("#cat-nueva").value.trim(),p=$("#cat-nueva-p").value;if(!c)return;await agregarCats(p,[c]);toast("Agregada a "+pasDe(p).nombre);break}
+    case"venc-xlsx":exportarVenc();break;
     case"vc-cats":{const L=$("#vc-cats").value.split(",").map(x=>x.trim()).filter(Boolean);await R("config/vencCats").set(L);toast("Guardado: "+(L.join(", ")||"ningún rubro"));break}
     case"pin-set":{const v=$("#pin-n").value.trim();if(v.length<3)return toast("Poné al menos 3 números","err");await R("config/pinSupervisor").set(v);toast("PIN guardado");break}
     /* control a ciegas */
@@ -1668,7 +1713,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     case"recargar-cat":LS.del("pk-cat");ST.cat=null;await cargarCatalogo();toast("Catálogo actualizado");render();break}
   }catch(err){console.error(err);toast("Error: "+(err.message||err),"err")}});
 document.addEventListener("change",async e=>{const s=e.target;
-  if(/^tz-/.test(s.dataset.a2||"")){ST.tz[s.dataset.a2.slice(3)]=s.value;render();return}if(s.dataset.a2==="wms-pas"){const k=s.dataset.k;try{await wmsPasillo(k,s.value);toast("Pasillo: "+(s.value?pasDe(s.value).nombre:"Sin pasillo"))}catch(e){toast("No se pudo guardar","err")}return}if(s.dataset.a2==="cat-asig"&&s.value){const k=s.dataset.k;await agregarCats(s.value,[k]);toast("«"+k+"» → "+pasDe(s.value).nombre)}});
+  if(/^tz-/.test(s.dataset.a2||"")){ST.tz[s.dataset.a2.slice(3)]=s.value;render();return}if(s.dataset.a2==="vz-q"){(ST.vz=ST.vz||{}).q=s.value;render();return}if(s.dataset.a2==="vz-solo"){(ST.vz=ST.vz||{}).solo=s.value;render();return}if(s.dataset.a2==="wms-pas"){const k=s.dataset.k;try{await wmsPasillo(k,s.value);toast("Pasillo: "+(s.value?pasDe(s.value).nombre:"Sin pasillo"))}catch(e){toast("No se pudo guardar","err")}return}if(s.dataset.a2==="cat-asig"&&s.value){const k=s.dataset.k;await agregarCats(s.value,[k]);toast("«"+k+"» → "+pasDe(s.value).nombre)}});
 document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const t=e.target;
   if(t.id==="scan"){e.preventDefault();const v=t.value;t.value="";procesarCodigo(v);return}
   if(t.dataset&&t.dataset.enter){e.preventDefault();const b=document.querySelector('[data-a="'+t.dataset.enter+'"][data-p="'+t.dataset.p+'"]');if(b)b.click()}
