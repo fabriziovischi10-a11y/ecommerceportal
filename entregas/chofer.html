@@ -637,6 +637,83 @@
     if (S.client) p.set("cliente", S.client);
     history.replaceState(null, "", location.pathname + "?" + p.toString());
   }
+  /* ===== 2026-12-01 · «Tomar reparto» = el pedido va EN CAMINO + ubicación en vivo para el link de seguimiento =====
+     Al tocar «Tomar reparto» en una zona que vino del TMS (importKey "TMS-<salidaId>-<zonaId>"):
+       · GestiEntrega: routes/<id> { enCaminoAt, enCaminoPor }
+       · TMS (Firestore ecommerce-e7ab2, sesión de la Torre): hojaruta/datos/seguimiento_vivo/<salidaId>_<zonaId>
+           { salidaId, zonaId, routeId, zona, chofer, enCaminoAt, activo, lat, lng, prec, rumbo, vel, at, finAt }
+         El link público de seguimiento lee ese documento cada 20 s: ahí «salta» que el pedido está en camino y se ve el mapa.
+     La ubicación sale del GPS del celular mientras la app está abierta (se pide no bloquear la pantalla). Se guarda como
+     mucho cada 30 s, y solo si se movió 30 m o pasaron 2 minutos. «Dejar de compartir» o cerrar la ruta la apagan. */
+  var VIVO = { activos: {}, watch: null, ultimo: null, lock: null, error: "" };
+  try { VIVO.activos = JSON.parse(localStorage.getItem("ge-en-camino") || "{}") || {}; } catch (e) { VIVO.activos = {}; }
+  function vivoGuardarLS() { try { localStorage.setItem("ge-en-camino", JSON.stringify(VIVO.activos)); } catch (e) {} }
+  function vivoId(ruta) { var m = String((ruta && ruta.importKey) || "").match(/^TMS-([^-]+)-(.+)$/); return m ? { id: m[1] + "_" + m[2], salidaId: m[1], zonaId: m[2] } : null; }
+  function vivoDoc(id) { return (window.PortalAcceso && PortalAcceso.db) ? PortalAcceso.db().doc("hojaruta/datos/seguimiento_vivo/" + id) : null; }
+  function vivoAviso() {
+    var b = document.getElementById("ge-vivo"), n = Object.keys(VIVO.activos).length;
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement("div"); b.id = "ge-vivo"; b.setAttribute("role", "status");
+      b.style.cssText = "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:2147482000;max-width:94vw;padding:9px 14px;border-radius:999px;background:#0B1B3D;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px #0005;display:flex;gap:8px;align-items:center";
+      document.body.appendChild(b); }
+    b.innerHTML = '<span style="width:10px;height:10px;border-radius:50%;background:' + (VIVO.error ? "#f59e0b" : "#22c55e") + ';box-shadow:0 0 0 4px ' + (VIVO.error ? "#f59e0b44" : "#22c55e44") + '"></span>' +
+      (VIVO.error ? esc(VIVO.error) : "En camino · compartiendo ubicación" + (n > 1 ? " (" + n + " zonas)" : "") + " · no bloquees la pantalla");
+  }
+  function vivoPedirPantalla() {
+    try { if (navigator.wakeLock && !VIVO.lock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(function (l) { VIVO.lock = l; l.addEventListener("release", function () { VIVO.lock = null; }); }).catch(function () {}); } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () { if (Object.keys(VIVO.activos).length) vivoPedirPantalla(); });
+  function vivoEnviar(p) {
+    var ahoraMs = Date.now(), u = VIVO.ultimo, c = p.coords;
+    if (u) { var dLat = (c.latitude - u.lat) * 111320, dLng = (c.longitude - u.lng) * 111320 * Math.cos(c.latitude * Math.PI / 180), dist = Math.sqrt(dLat * dLat + dLng * dLng);
+      if (ahoraMs - u.t < 30000 || (dist < 30 && ahoraMs - u.t < 120000)) return; }
+    VIVO.ultimo = { lat: c.latitude, lng: c.longitude, t: ahoraMs };
+    var pos = { lat: Math.round(c.latitude * 1e6) / 1e6, lng: Math.round(c.longitude * 1e6) / 1e6, prec: Math.round(c.accuracy || 0), rumbo: c.heading != null && isFinite(c.heading) ? Math.round(c.heading) : null, vel: c.speed != null && isFinite(c.speed) ? Math.round(c.speed * 3.6) : null, at: new Date().toISOString() };
+    Object.keys(VIVO.activos).forEach(function (id) { var d = vivoDoc(id); if (d) d.set(pos, { merge: true }).catch(function (e) { console.warn("seguimiento en vivo", e); }); });
+  }
+  function vivoArrancar() {
+    if (!Object.keys(VIVO.activos).length) { vivoParar(); return; }
+    vivoPedirPantalla();
+    if (VIVO.watch != null || !navigator.geolocation) { if (!navigator.geolocation) VIVO.error = "Este celular no comparte ubicación"; vivoAviso(); return; }
+    VIVO.watch = navigator.geolocation.watchPosition(function (p) { if (VIVO.error) { VIVO.error = ""; vivoAviso(); } vivoEnviar(p); },
+      function (e) { VIVO.error = e && e.code === 1 ? "Ubicación bloqueada: permitila en el navegador" : "Buscando señal de GPS…"; vivoAviso(); },
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 60000 });
+    vivoAviso();
+  }
+  function vivoParar() {
+    if (VIVO.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(VIVO.watch);
+    VIVO.watch = null; VIVO.ultimo = null; try { if (VIVO.lock) VIVO.lock.release(); } catch (e) {} VIVO.lock = null; vivoAviso();
+  }
+  function tomarReparto(ruta) {
+    var v = vivoId(ruta), cambios = { enCaminoAt: GE.ahora(), enCaminoPor: (S.driver && S.driver.name) || "" };
+    return GE.actualizar("routes", ruta.id, cambios).then(function () {
+      Object.assign(ruta, cambios);
+      if (!v) return;
+      var d = vivoDoc(v.id);
+      VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
+      if (d) return d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", chofer: (S.driver && S.driver.name) || "", enCaminoAt: new Date().toISOString(), activo: true, finAt: null }, { merge: true });
+    }).then(function () { VIVO.ultimo = null; vivoArrancar(); });
+  }
+  function dejarDeCompartir(ruta, porCierre) {
+    var v = vivoId(ruta); if (!v || !VIVO.activos[v.id]) return Promise.resolve();
+    delete VIVO.activos[v.id]; vivoGuardarLS();
+    if (!Object.keys(VIVO.activos).length) vivoParar(); else vivoAviso();
+    var d = vivoDoc(v.id);
+    return d ? d.set({ activo: false, finAt: new Date().toISOString(), finPor: porCierre ? "ruta cerrada" : "chofer" }, { merge: true }).catch(function () {}) : Promise.resolve();
+  }
+  function vistaEnCamino(ruta) {
+    if (!ruta || ruta.status === "completed") return "";
+    var v = vivoId(ruta), comp = v && VIVO.activos[v.id];
+    if (!ruta.enCaminoAt) return '<section class="card sec" style="border:2px solid #FFD100"><div class="sec-cab"><div><h2>¿Salís a repartir esta zona?</h2>' +
+      '<div class="small muted">Al tocar «Tomar reparto», a los clientes con link de seguimiento les aparece <b>«Tu pedido está en camino»</b> y ven el camión en el mapa con la ubicación de este celular.</div></div></div>' +
+      '<button class="btn btn-primary" style="width:100%;font-size:1.05rem;padding:.9rem" data-acc="tomarReparto"' + (S.ocupado.camino ? " disabled" : "") + '>🚚 ' + (S.ocupado.camino ? "Avisando…" : "Tomar reparto · salgo en camino") + '</button></section>';
+    return '<section class="card sec" style="border:2px solid #22c55e"><div class="sec-cab"><div><h2>En camino desde las ' + esc(GE.hora(ruta.enCaminoAt)) + '</h2>' +
+      '<div class="small muted">' + (comp ? "Compartiendo la ubicación de este celular con los clientes. Dejá la app abierta y sin bloquear la pantalla." : (v ? "La ubicación no se está compartiendo desde este celular." : "Esta zona no vino del TMS: no tiene link de seguimiento.")) + '</div></div></div>' +
+      (v ? (comp ? '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Dejar de compartir la ubicación</button>' : '<button class="btn btn-primary" style="width:100%" data-acc="seguirCamino">📍 Compartir la ubicación desde este celular</button>') : "") + '</section>';
+  }
+  // al abrir la app: si había zonas en camino (y siguen abiertas), retoma el GPS
+  if (Object.keys(VIVO.activos).length) setTimeout(vivoArrancar, 1500);
+
   function render() {
     var n = paso(), ruta = rutaActual(), cli = clienteActual();
     document.getElementById("btnCambiar").hidden = !S.driver;
@@ -757,7 +834,7 @@
   function vistaPaso3() {
     var ruta = rutaActual(); if (!ruta) return "";
     var ex = getRouteExpenses(ruta.id), g = S.gasto, og = S.ocupado.gasto;
-    var html = '<section class="card sec"><div class="sec-cab"><div><h2>Gastos de esta zona</h2><div class="small muted">Cada gasto queda identificado con esta zona y descuenta de la caja única de la jornada.</div></div>' +
+    var html = vistaEnCamino(ruta) + '<section class="card sec"><div class="sec-cab"><div><h2>Gastos de esta zona</h2><div class="small muted">Cada gasto queda identificado con esta zona y descuenta de la caja única de la jornada.</div></div>' +
       '<div class="res t-amber" style="min-width:150px"><span class="et">Gastado en esta zona</span><span class="va chico">' + money(ex.totalExpenses) + '</span></div></div>' +
       '<div class="bloque"><h3>' + (g.editId ? "Modificar gasto" : "Registrar gasto") + '</h3>' +
       '<select data-in="gastoCat" aria-label="Categoría del gasto">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (g.cat === c[0] ? " selected" : "") + '>' + c[1] + '</option>'; }).join("") + '</select>' +
@@ -920,10 +997,28 @@
           .catch(errorToast("No se pudo eliminar el gasto."));
       });
     },
+    tomarReparto: function () {
+      var ruta = rutaActual(); if (!ruta || S.ocupado.camino) return;
+      if (!confirm("¿Salís a repartir «" + (ruta.zoneName || "esta zona") + "»?\n\nLos clientes van a ver que su pedido está en camino y la ubicación de este celular. Permití la ubicación cuando te la pida.")) return;
+      S.ocupado.camino = true; render();
+      tomarReparto(ruta).then(function () { GE.toast("¡Listo! Los clientes ya ven que su pedido está en camino."); })
+        .catch(errorToast("No se pudo avisar que salís en camino.")).then(function () { S.ocupado.camino = false; render(); });
+    },
+    seguirCamino: function () {
+      var ruta = rutaActual(), v = vivoId(ruta); if (!v) return;
+      VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
+      var d = vivoDoc(v.id); if (d) d.set({ activo: true, finAt: null }, { merge: true }).catch(function () {});
+      VIVO.ultimo = null; vivoArrancar(); render();
+    },
+    pararCamino: function () {
+      var ruta = rutaActual(); if (!ruta) return;
+      if (!confirm("¿Dejar de compartir la ubicación? Los clientes ya no van a ver el camión en el mapa.")) return;
+      dejarDeCompartir(ruta).then(render);
+    },
     cerrarRuta: function () {
       var ruta = rutaActual(); if (!ruta) return;
       S.ocupado.ruta = true; render();
-      cerrarRuta(ruta).then(function () { GE.toast("Ruta cerrada correctamente."); S.ocupado.ruta = false; verificarRuta(); render(); })
+      cerrarRuta(ruta).then(function () { dejarDeCompartir(ruta, true); GE.toast("Ruta cerrada correctamente."); S.ocupado.ruta = false; verificarRuta(); render(); })
         .catch(function (e) { S.ocupado.ruta = false; GE.toast((e && e.message) || "No se pudo cerrar la ruta.", "error"); render(); });
     },
     cerrarCaja: function (b) { cerrarCaja(b.dataset.fecha, !!b.dataset.share); },
