@@ -604,8 +604,22 @@ function procesarCodigo(cod){cod=String(cod||"").trim();if(!cod)return;if(ST.vis
   if(otra&&yaPiqueado(otra)){ST.sel=otra.k;render();window.scrollTo({top:0});pkYaPiqueado(otra);return}
   if(otra){ST.sel=otra.k;render();window.scrollTo({top:0});senal("info","Es otro renglón del pedido: «"+otra.d+"»");pedirCantidad(otra);return}
   const ck=ST.eanIdx[n]||(ST.cat&&ST.cat[cod]?cod:null),it=ck&&ST.cat[ck];
+  if(l&&!l.ean&&!it&&esEanEscaneado(cod)&&!(Number(l.tomado)>0)){ofrecerAprender(l,cod,()=>procesarCodigo(cod));return}
   const enOtroPas=Object.keys(x.pasillos).find(p=>p!==ST.yo.pasillo&&activas(x.pasillos[p]).some(coincide));
   senal("err",it?"✕ Ese es «"+it[1]+"»"+(enOtroPas?" (va en "+pasDe(enOtroPas).nombre+")":" y no está en este pedido"):"✕ Código "+cod+" no corresponde a este pedido")}
+/* APRENDER CÓDIGOS DE BARRAS (2026-12-01): si se escanea un código de barras que la app no conoce con un producto SIN código de barras
+   seleccionado, ofrece aprenderlo. Para confirmar hay que escribir el código interno del producto (pedirCodInterno). Se guarda en
+   catalogo/items/<cod>/0 (lo reciben todos los celulares, vale para picking y control) y queda registro en catalogo_wms/aprendidos/<cod>.
+   Si después el Excel de la gestión trae un código de barras para ese producto, manda el de la gestión. */
+const esEanEscaneado=c=>/^\d{8,14}$/.test(String(c||"").trim());
+function aprenderEan(l,ean){const c=String(l.c==null?"":l.c).trim(),k=c.replace(/[.#$\[\]\/]/g,"_"),v=Date.now(),ya=ST.cat&&(ST.cat[k]||ST.cat[c]);
+  const u={["catalogo_wms/aprendidos/"+k]:{c,ean,d:l.d||"",por:(ST.yo&&ST.yo.nombre)||ST.supNombre||"",donde:ST.vista==="control"?"control":"picking",at:new Date().toISOString()},["catalogo/v"]:v};
+  if(ya)u["catalogo/items/"+k+"/0"]=ean;else u["catalogo/items/"+k]=[ean,l.d||c,"","","",1,"U"];
+  if(ST.cat){if(ya)ya[0]=ean;else ST.cat[k]=[ean,l.d||c,"","","",1,"U"];indexarCatalogo();ST.catV=v;LS.set("pk-cat",{v,items:ST.cat})}
+  return db.ref("picking").update(u)}
+function ofrecerAprender(l,cod,seguir){senal("info");
+  pedirCodInterno(l,()=>{aprenderEan(l,cod).then(()=>{toast("📚 Código aprendido: "+cod+" es «"+l.d+"»");seguir()}).catch(e=>toast("No se pudo guardar el código: "+e.message,"err"))},
+    'Escaneaste el código <b class="mono">'+esc(cod)+'</b>, que la app todavía no conoce. Si es de este producto, escribí su <b>código interno</b> para confirmarlo y la app lo va a reconocer de ahora en adelante.')}
 /* MANDAR AL CUARTITO (2026-11-20): si el pickeador no encuentra un producto en su pasillo y está en el Cuartito, lo manda al pasillo
    Cuartito DEL MISMO PEDIDO (misma zona / orden): la línea pasa a pasillos/cuartito/lineas/<cod> con derivado={desde,por,porId,at} y le aparece a
    quien piquea el Cuartito. Solo si todavía no lo sacó (sin unidades tomadas). Si el Cuartito ya estaba terminado en ese pedido, se reabre. */
@@ -801,8 +815,8 @@ function ctlFiltrar(){const i=document.getElementById("ctl-q");if(!i)return;ST.c
   const c=document.getElementById("ctl-qn");if(c)c.textContent=q?(n?n+(n===1?" resultado":" resultados"):"Sin resultados"):""}
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="ctl-q")ctlFiltrar()});
 /* CÓDIGO INTERNO (2026-11-17): si el producto no tiene código de barras, hay que escribir su código interno para confirmarlo o contarlo */
-function pedirCodInterno(l,ok){let v="";
-  const m=modal("Ingresá el código interno",'<div style="font:800 1.15rem/1.25 var(--f-disp);margin:0 0 .3rem">'+esc(l.d)+'</div><p class="small muted" style="margin:0">Este producto no tiene código de barras. Buscá el código interno en la etiqueta o en la caja y escribilo.</p>'
+function pedirCodInterno(l,ok,aviso){let v="";
+  const m=modal(aviso?"Aprender código de barras":"Ingresá el código interno",'<div style="font:800 1.15rem/1.25 var(--f-disp);margin:0 0 .3rem">'+esc(l.d)+'</div><p class="small muted" style="margin:0">'+(aviso||"Este producto no tiene código de barras. Buscá el código interno en la etiqueta o en la caja y escribilo.")+'</p>'
     +'<div class="qsel"><input id="ci-n" inputmode="none" autocomplete="off" placeholder="Código interno" aria-label="Código interno" style="font-size:1.6rem"></div><div id="ci-err" class="small" style="color:var(--rose);min-height:1.2em;text-align:center"></div>'
     +'<div class="teclado">'+[1,2,3,4,5,6,7,8,9].map(d=>'<button class="btn" data-k="'+d+'">'+d+'</button>').join("")+'<button class="btn" data-k="c" style="font-size:.95rem">Borrar</button><button class="btn" data-k="0">0</button><button class="btn" data-k="b" aria-label="Borrar un número">⌫</button></div>'
     +'<button class="btn btn-ghost btn-sm" id="ci-tec" style="margin-top:6px">Usar el teclado del celular (letras)</button>'
@@ -898,7 +912,9 @@ function ctlProcesarCodigo(cod){const A=ctlActual();if(!A)return;const n=normCod
   const sel=A.L.find(z=>z.k===ST.sel),l=sel&&co(sel)?sel:A.L.find(co);
   if(l&&!l.pk&&!(A.cs.lineas||{})[l.k]){senal("err");toast("Ese producto todavía se está piqueando en "+l.partes.filter(pt=>!ctlPkParte(A.x,pt)).map(pt=>pasDe(pt.p).nombre).join(", ")+": se habilita cuando lo confirmen","err");return}
   if(l){const r=(A.cs.lineas||{})[l.k];if(l.k!==ST.sel){ST.sel=l.k;render();window.scrollTo({top:0})}if(r){ctlYaControlado(l,r);return}senal("ok",null);ctlContar(l,[]);return}
-  const ck=ST.eanIdx[n]||(ST.cat&&ST.cat[cod]?cod:null),it=ck&&ST.cat[ck];senal("err");ctlNoEsta(cod,ck,it)}
+  const ck=ST.eanIdx[n]||(ST.cat&&ST.cat[cod]?cod:null),it=ck&&ST.cat[ck];
+  if(sel&&!sel.ean&&!it&&esEanEscaneado(cod)&&!(A.cs.lineas||{})[sel.k]&&(sel.pk||!sel.partes)){ofrecerAprender(sel,cod,()=>ctlProcesarCodigo(cod));return}
+  senal("err");ctlNoEsta(cod,ck,it)}
 /* YA CONTROLADO (2026-11-19): si el controlador vuelve a escanear (o tocar Contar / No hay) un producto que ya controló,
    no lo deja seguir: salta la alerta. Solo se puede volver a contar si lo autoriza un supervisor (Google). */
 function ctlYaControlado(l,r){senal("err");try{navigator.vibrate&&navigator.vibrate([200,80,200])}catch(e){}
@@ -1200,6 +1216,9 @@ function sWms(){
           :'<select data-a2="cat-asig" data-k="'+esc(x.rubro)+'" aria-label="Pasillo del rubro '+esc(x.rubro)+'" style="width:140px;min-height:38px;flex:none"><option value="">Asignar…</option>'+P.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nombre)+'</option>').join("")+'</select>')+'</div>').join("")
       :'<p class="small" style="margin:0">✓ Todos los rubros tienen pasillo.</p>')
     +(CB.length?'<div class="small" style="font-weight:800;margin:10px 0 4px">Cambiaron de pasillo por el rubro ('+CB.length+')</div>'+CB.map(x=>'<div class="small" style="padding:4px 0;border-bottom:1px solid var(--border)"><b class="mono">'+esc(x.c)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+esc(pNom(x.de))+' → <b>'+esc(pNom(x.a))+'</b> · '+esc(x.rubro||"")+' · '+esc(fHora(x.at))+'</span></div>').join(""):"")+'</div>';
+  const AP=Object.values(w.aprendidos||{}).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  h+='<div class="card" style="margin-top:10px"><h3>Códigos de barras aprendidos ('+AP.length+')</h3><p class="small muted" style="margin-top:0">Cuando un pickeador o controlador escanea un código que la app no conoce con un producto sin código de barras seleccionado, la app lo aprende después de que confirme el código interno.</p>'
+    +(AP.length?AP.slice(0,50).map(x=>'<div class="small" style="padding:4px 0;border-bottom:1px solid var(--border)"><b class="mono">'+esc(x.c)+'</b> '+esc(x.d||"")+'<br><span class="muted">📚 <span class="mono">'+esc(x.ean)+'</span> · '+esc(x.por||"")+' ('+esc(x.donde||"")+') · '+esc(fHora(x.at))+'</span></div>').join(""):'<p class="small muted" style="margin:0">Todavía no se aprendió ninguno.</p>')+'</div>';
   h+='<div class="card" style="margin-top:10px"><h3>Productos nuevos del WMS ('+L.length+')</h3>'+(L.length
     ?'<p class="small muted" style="margin-top:0">El pasillo se deduce por la descripción (productos parecidos del catálogo). Si está mal, cambialo acá: vale para los próximos Excel del TMS.'+(sinP?' <b style="color:var(--amber)">'+pl(sinP,"producto sin pasillo","productos sin pasillo")+'.</b>':"")+'</p>'
       +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+(((ST.cat||{})[x.k]||[])[0]?'<span style="color:var(--green,#22c55e)">✓ cód. barras '+esc(ST.cat[x.k][0])+'</span> · ':'<span style="color:var(--amber)">sin cód. barras</span> · ')+(x.noGestion?'<span style="color:var(--rose)">⚠ este código no está en la gestión (en el WMS figura con otro código)</span> · ':"")+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
