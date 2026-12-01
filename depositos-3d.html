@@ -690,17 +690,19 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
   // Picking del Depósito 3: playones (base gris) al oeste del edificio, cada uno frente a los pasillos de su categoría.
   // En cada uno, PAS01… (oeste) y PICK01… (este, pegado al depósito). No hay paletas: cada caja es un producto.
   const PICKING = [
-    { cat: "Comestible", pas: "AG a AA", sufijo: "ALIM", y1: 57, y2: 136 },
+    // 2026-12-01 (pedido del usuario): el picking de Comestible se mudó al oeste del Galpón nuevo (recuadro que marcó en la captura)
+    { cat: "Comestible", pas: "AG a AA", sufijo: "ALIM", oeste: -300, este: -222, y1: 121, y2: 329 },
     { cat: "Bazar", pas: "Z", sufijo: "BAZA", y1: 145, y2: 156 },
     { cat: "Pañal", pas: "Y a W", sufijo: "PAN", y1: 160, y2: 190 },
     { cat: "Perfumería", pas: "V a S", sufijo: "PERF", y1: 196, y2: 253 },
     { cat: "Limpieza", pas: "R a K", sufijo: "LIMP", y1: 260, y2: 342 },
   ];
   PICKING.forEach((p) => {
-    playon(-96, p.y1 - 2, 10, p.y2 + 2);   // base gris con borde punteado, como los demás playones
-    cartel(`${p.cat} · pasillos ${p.pas}`, 0xB8860B, X(-43), 1.35, Z((p.y1 + p.y2) / 2), p.y2 - p.y1 < 20 ? 0.55 : 0.8);
-    ZONAS.push({ id: "PAS01" + p.sufijo, grupo: "Picking Dep. 3", cat: p.cat, picking: true, x1: -92, y1: p.y1, x2: -46, y2: p.y2, color: 0xB8860B });
-    ZONAS.push({ id: "PICK01" + p.sufijo, grupo: "Picking Dep. 3", cat: p.cat, picking: true, x1: -40, y1: p.y1, x2: 6, y2: p.y2, color: 0xB8860B });
+    const oe = p.oeste ?? -96, es = p.este ?? 10, mi = (oe + es) / 2;   // por defecto: al oeste del Dep. 3, frente a sus pasillos
+    playon(oe, p.y1 - 2, es, p.y2 + 2);   // base gris con borde punteado, como los demás playones
+    cartel(`${p.cat} · pasillos ${p.pas}`, 0xB8860B, X(mi), 1.35, Z((p.y1 + p.y2) / 2), p.y2 - p.y1 < 20 ? 0.55 : 0.8);
+    ZONAS.push({ id: "PAS01" + p.sufijo, grupo: "Picking Dep. 3", cat: p.cat, picking: true, x1: oe + 4, y1: p.y1, x2: mi - 3, y2: p.y2, color: 0xB8860B });
+    ZONAS.push({ id: "PICK01" + p.sufijo, grupo: "Picking Dep. 3", cat: p.cat, picking: true, x1: mi + 3, y1: p.y1, x2: es - 4, y2: p.y2, color: 0xB8860B });
   });
   const PASO = 0.42, LADO = 0.36, ALTO_P = 0.3, PILA = 3;
   // Una zona con "pegadoA" se dibuja después de esa otra y se corre al sur hasta quedar justo detrás de sus pallets
