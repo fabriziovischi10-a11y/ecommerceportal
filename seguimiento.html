@@ -67,6 +67,19 @@ footer{text-align:center;color:var(--tx2);font-size:12px;padding:0 16px 28px}
 .vacio{text-align:center;padding:30px 18px}
 .vacio b{display:block;font:800 19px Montserrat,sans-serif;margin-bottom:6px}
 .sk{height:14px;border-radius:7px;background:rgba(255,255,255,.12);margin:10px auto}
+/* buscador por código (2026-12-01) */
+.busca{max-width:380px;margin:6px auto 0;text-align:left}
+.busca label{display:block;font-size:13px;color:#c7d2ea;margin:0 0 6px}
+.busca input{width:100%;font:800 22px/1 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:14px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:#fff;color:var(--noche)}
+.busca input:focus{outline:none;border-color:var(--amarillo);box-shadow:0 0 0 4px rgba(255,209,0,.3)}
+.busca button{width:100%;margin-top:10px;font:800 16px Montserrat,sans-serif;border:0;border-radius:14px;padding:14px;background:var(--amarillo);color:var(--noche);cursor:pointer}
+.busca button[disabled]{opacity:.6}
+.busca .err{color:#fecaca;font-size:14px;min-height:20px;margin-top:8px;text-align:center}
+.codigo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border-radius:12px;background:#fff8d6;border:1px dashed #e8bd00}
+.codigo small{display:block;font-size:12px;color:var(--tx2)}
+.codigo b{font:800 18px Montserrat,sans-serif;letter-spacing:.06em}
+.codigo button{border:0;background:none;font:700 13px Figtree,sans-serif;color:var(--noche2);cursor:pointer}
+.otro{display:block;text-align:center;margin-top:6px;font-size:13px;color:var(--tx2)}
 /* camión 3D en el mapa (2026-12-01) */
 .cam-mk{background:none;border:0}
 .cam-mk .pul{position:absolute;left:50%;top:78%;width:70px;height:26px;margin:-13px 0 0 -35px;border-radius:50%;background:rgba(255,209,0,.5);animation:pulso 1.8s ease-out infinite}
@@ -128,7 +141,26 @@ footer{text-align:center;color:var(--tx2);font-size:12px;padding:0 16px 28px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const RTDB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento/";
-const tok=(new URLSearchParams(location.search).get("t")||location.hash.replace(/^#\/?/,"")).replace(/[^A-Za-z0-9_-]/g,"");
+let tok=(new URLSearchParams(location.search).get("t")||location.hash.replace(/^#\/?/,"")).replace(/[^A-Za-z0-9_-]/g,"");
+/* CÓDIGO ÚNICO DEL PEDIDO: «PT-XXXX-XXXX» (8 caracteres). seguimiento/cod-<CODIGO>-portal = { t: token } */
+const ALF_COD="23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const normCod=v=>{let c=String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(c.length===10&&c.startsWith("PT"))c=c.slice(2);return c.length===8&&[...c].every(x=>ALF_COD.includes(x))?c:""};
+async function porCodigo(c){const r=await fetch(RTDB+"cod-"+c+"-portal.json",{cache:"no-store"});if(!r.ok)throw new Error(r.status);const d=await r.json();return d&&d.t?String(d.t):null}
+function buscador(msg,valor){
+  document.title="Seguí tu pedido · Portal";
+  $("#hero").innerHTML='<div class="ilus" aria-hidden="true">'+ILUS.solicitado+'</div><h1>Seguí tu pedido</h1><p>Ingresá el código de tu pedido. Lo encontrás en el mensaje que te mandamos.</p>'
+    +'<form class="busca" id="fBusca" autocomplete="off"><label for="cod">Código del pedido</label><input id="cod" name="cod" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="PT-XXXX-XXXX" maxlength="14" value="'+esc(valor||"")+'" aria-describedby="codErr"><button type="submit" id="bBusca">Ver mi pedido</button><div class="err" id="codErr" role="alert">'+esc(msg||"")+'</div></form>';
+  $("#app").innerHTML='<div class="card"><h2>¿Cómo funciona?</h2><ol><li class="hecho"><span class="pt">1</span><span class="ln"><b>Ingresás el código</b><small>Viene en el WhatsApp de Portal, con el formato PT-XXXX-XXXX.</small></span><span></span></li><li class="hecho"><span class="pt">2</span><span class="ln"><b>Ves en qué etapa está</b><small>Recibido, en preparación, en camino o entregado.</small></span><span></span></li><li class="hecho"><span class="pt">3</span><span class="ln"><b>Lo seguís en el mapa</b><small>Cuando el chofer sale, ves el camión en vivo.</small></span><span></span></li></ol></div>';
+  $("#pie").textContent="Portal Distribuidora · seguimiento de pedidos";
+  const inp=$("#cod");setTimeout(()=>{try{inp.focus()}catch(e){}},50);
+  inp.addEventListener("input",()=>{const c=inp.value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/^PT/,"").slice(0,8);inp.value=c?"PT-"+c.slice(0,4)+(c.length>4?"-"+c.slice(4):""):""});
+  $("#fBusca").addEventListener("submit",async e=>{e.preventDefault();const c=normCod(inp.value),er=$("#codErr"),b=$("#bBusca");
+    if(!c){er.textContent="Revisá el código: son 8 letras y números, por ejemplo PT-4F7K-9QX2.";return}
+    b.disabled=true;b.textContent="Buscando…";er.textContent="";
+    try{const t=await porCodigo(c);if(!t){er.textContent="No encontramos un pedido con ese código. Revisalo o pedilo a Portal.";b.disabled=false;b.textContent="Ver mi pedido";return}
+      tok=t;history.replaceState(null,"","?t="+encodeURIComponent(t));ultimo="";$("#hero").dataset.k="";$("#app").dataset.k="";cargar()}
+    catch(err){er.textContent="No se pudo buscar. Revisá tu conexión.";b.disabled=false;b.textContent="Ver mi pedido"}});
+}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fecha=v=>{if(!v||v===true)return null;const d=new Date(/^\d{4}-\d\d-\d\d$/.test(v)?v+"T12:00:00-03:00":v);return isNaN(d)?null:d};
@@ -301,9 +333,11 @@ function render(f){
   const k=JSON.stringify([f.dest,f.zona,f.facturas,lis,enCamino,!!verMapa,camion&&camion.celu,camion&&camion.at,avisameHTML]);
   if(app.dataset.k!==k){
     app.dataset.k=k;
-    app.innerHTML=mapaHTML+avisameHTML+'<div class="card"><div class="dest">'+esc(f.dest)+'</div><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'
+    app.innerHTML=mapaHTML+avisameHTML+'<div class="card"><div class="dest">'+esc(f.dest)+'</div><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")
+      +(f.codigo?'<div class="codigo"><div><small>Código de tu pedido</small><b>'+esc(f.codigo)+'</b></div><button type="button" id="bCod">Copiar</button></div>':"")+'</div>'
       +'<div class="card"><h2>Detalle</h2><ol>'+lis+'</ol></div>';
     mapa=null;marca=null;
+    const bc=$("#bCod");if(bc)bc.onclick=()=>{try{navigator.clipboard.writeText(f.codigo);bc.textContent="¡Copiado!";setTimeout(()=>bc.textContent="Copiar",1500)}catch(e){}};
     const ba=$("#btnAvisame");if(ba)ba.onclick=()=>{try{Notification.requestPermission().then(()=>{app.dataset.k="";render(FICHA)})}catch(e){}};
   }
   if(verMapa&&window.L){
@@ -316,11 +350,15 @@ function render(f){
     }else{marca.setLatLng(ll);mapa.panTo(ll,{animate:true})}
   }
   const ac=fecha(f.actualizado);
-  $("#pie").textContent=(esEco?"Factura ":"Orden ")+(f.orden||"")+(ac?" · actualizado "+cuando(f.actualizado):"")+" · se actualiza sola";
+  $("#pie").innerHTML=esc((esEco?"Factura ":"Orden ")+(f.orden||"")+(ac?" · actualizado "+cuando(f.actualizado):"")+" · se actualiza sola")+'<a class="otro" href="?">Buscar otro pedido</a>';
 }
 
 async function cargar(){
-  if(!tok||tok.length<12){vacio("Link incompleto","Revisá que el link esté completo o pedí uno nuevo a Portal.");return}
+  if(!tok||tok.length<12){
+    const qc=normCod(new URLSearchParams(location.search).get("c"));
+    if(qc){try{const t=await porCodigo(qc);if(t){tok=t;history.replaceState(null,"","?t="+encodeURIComponent(t))}else{buscador("No encontramos un pedido con ese código.","PT-"+qc.slice(0,4)+"-"+qc.slice(4));return}}catch(e){buscador("No se pudo buscar. Revisá tu conexión.");return}}
+    else{buscador();return}
+  }
   try{
     const r=await fetch(RTDB+encodeURIComponent(tok)+".json",{cache:"no-store"});
     if(!r.ok)throw new Error(r.status);
