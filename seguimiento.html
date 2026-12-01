@@ -67,10 +67,22 @@ footer{text-align:center;color:var(--tx2);font-size:12px;padding:0 16px 28px}
 .vacio{text-align:center;padding:30px 18px}
 .vacio b{display:block;font:800 19px Montserrat,sans-serif;margin-bottom:6px}
 .sk{height:14px;border-radius:7px;background:rgba(255,255,255,.12);margin:10px auto}
-/* camión en el mapa */
+/* camión 3D en el mapa (2026-12-01) */
 .cam-mk{background:none;border:0}
-.cam-mk .pul{position:absolute;left:50%;top:62%;width:56px;height:20px;margin:-10px 0 0 -28px;border-radius:50%;background:rgba(255,209,0,.45);animation:pulso 1.8s ease-out infinite}
-.cam-mk svg{position:relative;width:64px;height:40px;filter:drop-shadow(0 3px 4px rgba(11,27,61,.35));animation:rebote .9s ease-in-out infinite}
+.cam-mk .pul{position:absolute;left:50%;top:78%;width:70px;height:26px;margin:-13px 0 0 -35px;border-radius:50%;background:rgba(255,209,0,.5);animation:pulso 1.8s ease-out infinite}
+.cam-mk svg{position:relative;width:84px;height:72px;filter:drop-shadow(0 6px 6px rgba(11,27,61,.35));animation:rebote .9s ease-in-out infinite}
+/* aviso emergente («¡Tu pedido está en camino!») */
+.salta{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);z-index:1000;width:min(92vw,420px);background:#0B1B3D;color:#fff;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 34px rgba(11,27,61,.45);border:2px solid var(--amarillo);transition:transform .5s cubic-bezier(.2,1.3,.4,1)}
+.salta.ver{transform:translate(-50%,0)}
+.salta svg{width:64px;height:54px;flex:0 0 64px}
+.salta b{display:block;font:800 16px/1.2 Montserrat,sans-serif;color:var(--amarillo)}
+.salta span{font-size:13.5px;color:#c7d2ea}
+.avisame{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.avisame button{font:700 14px Figtree,sans-serif;border:0;border-radius:999px;padding:9px 14px;background:var(--amarillo);color:var(--noche);cursor:pointer}
+.avisame button[disabled]{background:#e3e8f2;color:var(--tx2);cursor:default}
+.vivo{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ok)}
+.vivo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(22,163,74,.6);animation:vivo 1.6s ease-out infinite}
+@keyframes vivo{0%{box-shadow:0 0 0 0 rgba(22,163,74,.6)}100%{box-shadow:0 0 0 9px rgba(22,163,74,0)}}
 @keyframes pulso{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.6);opacity:0}}
 @keyframes rebote{50%{transform:translateY(-2px)}}
 /* ---------- animaciones de las ilustraciones ---------- */
@@ -139,6 +151,31 @@ const CAMION=(conRuedasGirando)=>`
   <g class="${conRuedasGirando?"gira":""}"><circle cx="24" cy="50" r="9" fill="#1d2433" stroke="#e5e9f2" stroke-width="2.5"/><circle cx="24" cy="50" r="3.5" fill="#FFD100"/><rect x="23" y="42" width="2" height="5" fill="#e5e9f2"/></g>
   <g class="${conRuedasGirando?"gira":""}"><circle cx="96" cy="50" r="9" fill="#1d2433" stroke="#e5e9f2" stroke-width="2.5"/><circle cx="96" cy="50" r="3.5" fill="#FFD100"/><rect x="95" y="42" width="2" height="5" fill="#e5e9f2"/></g>`;
 
+/* Camión de Portal en 3D (vista isométrica): caja amarilla con PORTAL en el costado, cabina con parabrisas, ruedas y sombra */
+const CAMION3D=(gira)=>`
+  <ellipse cx="68" cy="104" rx="58" ry="11" fill="#0B1B3D" opacity=".22"/>
+  <g class="${gira?"sacude":""}" stroke="#0B1B3D" stroke-width="1.8" stroke-linejoin="round">
+    <polygon points="40,12 97.6,40.8 70.6,54.3 13,25.5" fill="#FFE566"/>
+    <polygon points="97.6,40.8 97.6,76.8 70.6,90.3 70.6,54.3" fill="#D9AE00"/>
+    <polygon points="13,25.5 70.6,54.3 70.6,90.3 13,61.5" fill="#FFD100"/>
+    <polygon points="13,55.5 70.6,84.3 70.6,90.3 13,61.5" fill="#E3B900" stroke-width="1.2"/>
+    <text transform="matrix(0.9 0.45 0 1 17 51.5)" textLength="52" lengthAdjust="spacingAndGlyphs" font-family="Montserrat,sans-serif" font-weight="800" font-size="14" fill="#0B1B3D" stroke="none" letter-spacing=".5">PORTAL</text>
+    <polygon points="13,30 70.6,58.8 70.6,61.6 13,32.8" fill="#e30613" stroke="none"/>
+    <polygon points="97.6,50.8 117.4,60.7 90.4,74.2 70.6,64.3" fill="#FFE566"/>
+    <polygon points="70.6,64.3 90.4,74.2 90.4,100.2 70.6,90.3" fill="#FFD100"/>
+    <polygon points="117.4,60.7 117.4,86.7 90.4,100.2 90.4,74.2" fill="#E8BD00"/>
+    <polygon points="114.4,64.2 114.4,75.2 93.4,85.7 93.4,74.7" fill="#9fd3ff"/>
+    <polygon points="73.6,68.8 87.4,75.7 87.4,84.2 73.6,77.3" fill="#9fd3ff"/>
+    <polygon points="114.6,80 116.4,79.1 116.4,82.6 114.6,83.5" fill="#fff6c2" stroke-width="1"/>
+    <polygon points="92.2,92.6 94,91.7 94,95.2 92.2,96.1" fill="#fff6c2" stroke-width="1"/>
+  </g>
+  <g fill="#1d2433" stroke="#e5e9f2" stroke-width="2">
+    <g class="${gira?"gira":""}"><ellipse cx="24.5" cy="68" rx="6" ry="8.5"/></g>
+    <g class="${gira?"gira":""}"><ellipse cx="57" cy="84.5" rx="6" ry="8.5"/></g>
+    <g class="${gira?"gira":""}"><ellipse cx="81" cy="96.5" rx="6" ry="8.5"/></g>
+  </g>
+  <g fill="#FFD100" stroke="none"><circle cx="24.5" cy="68" r="2.4"/><circle cx="57" cy="84.5" r="2.4"/><circle cx="81" cy="96.5" r="2.4"/></g>`;
+
 const ILUS={
   solicitado:`<svg viewBox="0 0 300 150" aria-hidden="true">
     <circle class="onda" cx="150" cy="78" r="46" fill="none" stroke="#FFD100" stroke-width="3"/>
@@ -166,29 +203,55 @@ const ILUS={
     <rect x="0" y="122" width="300" height="5" fill="#2a4580"/>
     <g class="calle">${Array.from({length:10},(_,i)=>`<rect x="${i*40}" y="132" width="20" height="3" rx="1.5" fill="#FFD100"/>`).join("")}</g>
     <g class="viento" stroke="#c7d2ea" stroke-width="3" stroke-linecap="round"><line x1="40" y1="62" x2="62" y2="62"/><line x1="30" y1="82" x2="58" y2="82"/><line x1="44" y1="102" x2="64" y2="102"/></g>
-    <g transform="translate(78 40) scale(1.38)">${CAMION(true)}</g></svg>`,
+    <g transform="translate(86 4) scale(1.08)">${CAMION3D(true)}</g></svg>`,
   entregado:`<svg viewBox="0 0 300 150" aria-hidden="true">
     <g class="confeti"><circle cx="104" cy="60" r="4" fill="#FFD100"/><rect x="190" y="52" width="7" height="7" fill="#e30613" style="animation-delay:.3s"/><circle cx="200" cy="90" r="4" fill="#00a650" style="animation-delay:.6s"/><rect x="96" y="96" width="6" height="6" fill="#0072bc" style="animation-delay:.9s"/></g>
     <circle class="pop" cx="150" cy="78" r="46" fill="#16a34a"/>
     <path class="pop" d="M128 79l15 15 30-31" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" style="animation-delay:.25s"/></svg>`,
   alerta:`<svg viewBox="0 0 300 150" aria-hidden="true"><g class="flota"><circle cx="150" cy="78" r="46" fill="#d97706"/><rect x="145" y="50" width="10" height="36" rx="5" fill="#fff"/><circle cx="150" cy="102" r="6" fill="#fff"/></g></svg>`
 };
-const ETAPAS=["Pedido solicitado","Pedido bajado","En preparación","En viaje"];
-let mapa=null,marca=null,ultimo="";
+const ETAPAS=["Pedido solicitado","Pedido bajado","En preparación","En camino"];
+let mapa=null,marca=null,ultimo="",FICHA=null,VIVO=null,ETAPA_ANT=null,vivoTimer=null;
+/* «En vivo» (2026-12-01): cuando el chofer toca «Tomar reparto» en GestiEntrega, el TMS guarda hojaruta/datos/seguimiento_vivo/<id>
+   (en camino + ubicación del celular). Esta página lo consulta cada 20 s para que el aviso salte enseguida y el camión se mueva. */
+const FS_VIVO="https://firestore.googleapis.com/v1/projects/ecommerce-e7ab2/databases/default/documents/hojaruta/datos/seguimiento_vivo/";
+function fsVal(v){if(!v)return null;if("stringValue"in v)return v.stringValue;if("integerValue"in v)return Number(v.integerValue);if("doubleValue"in v)return v.doubleValue;if("booleanValue"in v)return v.booleanValue;if("timestampValue"in v)return v.timestampValue;return null}
+async function leerVivo(){
+  if(!FICHA||!FICHA.vivo)return;
+  try{const r=await fetch(FS_VIVO+encodeURIComponent(FICHA.vivo),{cache:"no-store"});if(!r.ok)return;const d=await r.json(),o={};Object.entries(d.fields||{}).forEach(([k,v])=>o[k]=fsVal(v));
+    const k=JSON.stringify(o);if(VIVO&&JSON.stringify(VIVO)===k)return;VIVO=o;render(FICHA)}catch(e){}
+}
+function programarVivo(){clearInterval(vivoTimer);vivoTimer=null;if(FICHA&&FICHA.vivo&&!(FICHA.entrega||(FICHA.pasos||{}).volvio)){leerVivo();vivoTimer=setInterval(()=>{if(!document.hidden)leerVivo()},20000)}}
+/* aviso emergente + vibración + notificación del celular (si la persona la activó) */
+function avisar(tit,txt){
+  let b=$("#salta");if(!b){b=document.createElement("div");b.id="salta";b.className="salta";b.setAttribute("role","alert");document.body.appendChild(b)}
+  b.innerHTML='<svg viewBox="0 -4 130 118" aria-hidden="true">'+CAMION3D(true)+'</svg><div><b>'+esc(tit)+'</b><span>'+esc(txt)+'</span></div>';
+  requestAnimationFrame(()=>b.classList.add("ver"));clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove("ver"),7000);
+  try{navigator.vibrate&&navigator.vibrate([180,80,180])}catch(e){}
+  try{if(window.Notification&&Notification.permission==="granted"&&document.hidden)new Notification(tit,{body:txt,icon:"entregas/logo.png",tag:"portal-"+tok})}catch(e){}
+}
 
 function vacio(t,m){$("#hero").innerHTML='<div class="ilus">'+ILUS.alerta+'</div><h1>'+esc(t)+'</h1><p>'+esc(m)+'</p>';$("#app").innerHTML="";$("#pie").textContent=""}
 
 function render(f){
-  const P=f.pasos||{},E=f.entrega;
+  FICHA=f;
+  const P=Object.assign({},f.pasos||{}),E=f.entrega,esPrev=f.tipo==="preventa";
+  // datos en vivo del chofer (más nuevos que la ficha, que se arma cada 10 min)
+  let camion=f.camion;
+  if(VIVO){if(VIVO.enCaminoAt)P.enCamino=VIVO.enCaminoAt;
+    if(VIVO.activo&&VIVO.lat!=null&&VIVO.lng!=null&&VIVO.at&&(Date.now()-new Date(VIVO.at))<60*6e4)camion={lat:VIVO.lat,lng:VIVO.lng,at:VIVO.at,rumbo:VIVO.rumbo,celu:true};
+    else if(VIVO.activo===false)camion=null}
   const malo=E&&/No entregado|Rechazo total|Cerrado|ausente|Reprogramado/i.test(E.estado);
   const entregado=E&&!malo;
-  const solicitado=P.solicitado||P.emitida||true, bajado=!!P.emitida, prep=!!(P.preparando||P.preparado||P.cargado), viaje=!!P.salio;
+  // preventa: «en camino» cuando el chofer toca «Tomar reparto»; sucursales: cuando sale el camión del depósito
+  const solicitado=P.solicitado||P.emitida||true, bajado=!!P.emitida, prep=!!(P.preparando||P.preparado||P.cargado), viaje=esPrev?!!P.enCamino:!!P.salio;
   // etapa actual (0..3) y textos
   let et=viaje?3:prep?2:bajado?1:0, il=["solicitado","bajado","preparacion","viaje"][et], tit, sub, fin=false;
   if(et===0){tit="Pedido solicitado";sub="Recibimos tu pedido y lo estamos procesando."}
   if(et===1){tit="Pedido bajado";sub="Tu pedido ya está en la orden de entrega del día."}
-  if(et===2){tit=P.cargado?"Pedido listo y cargado":"En preparación";sub=P.cargado?"Ya está arriba del camión, a punto de salir.":"Estamos armando tu pedido en el depósito."}
-  if(et===3){tit="En viaje";sub="Salió "+cuando(P.salio)+". "+(f.camion?"Seguilo en el mapa.":"El camión ya va en camino.")}
+  if(et===2){tit=P.salio&&esPrev?"Salió del depósito":P.cargado?"Pedido listo y cargado":"Estamos preparando tu pedido";
+    sub=P.salio&&esPrev?"El camión salió "+cuando(P.salio)+". Te avisamos cuando el chofer arranque tu reparto.":P.cargado?"Ya está arriba del camión, a punto de salir.":"Empezamos a armar tu pedido en el depósito"+(P.preparando&&P.preparando!==true?" ("+cuando(P.preparando)+")":"")+"."}
+  if(et===3){tit="¡Tu pedido está en camino!";sub=(esPrev?"El chofer salió a repartir "+cuando(P.enCamino)+". ":"Salió "+cuando(P.salio)+". ")+(camion?"Seguilo en el mapa.":"Va hacia tu dirección.")}
   if(entregado){il="entregado";fin=true;tit=E.estado==="Entregado"?"¡Pedido entregado!":E.estado;sub=E.at?"Entregado "+cuando(E.at):"El chofer marcó la entrega."}
   else if(malo){il="alerta";tit=E.estado;sub=(E.motivo?E.motivo+" · ":"")+"Comunicate con Portal para coordinar."}
   else if(P.volvio){il="entregado";fin=true;tit="Viaje terminado";sub="El camión ya completó el recorrido."}
@@ -205,7 +268,7 @@ function render(f){
     {t:"Pedido bajado",h:P.emitida,ok:bajado},
     {t:"En preparación",h:P.preparando,ok:prep},
     {t:"Cargado en el camión",h:P.cargado,ok:!!P.cargado},
-    {t:"En viaje",h:P.salio,ok:viaje},
+    ...(esPrev?[{t:"Salió del depósito",h:P.salio,ok:!!P.salio},{t:"En camino (el chofer tomó el reparto)",h:P.enCamino,ok:!!P.enCamino}]:[{t:"En camino",h:P.salio,ok:viaje}]),
     {t:entregado||malo?E.estado:"Entregado",h:E&&E.at,ok:!!entregado,alerta:!!malo}
   ];
   const act=pasos.findIndex(p=>!p.ok&&!p.alerta);
@@ -214,22 +277,33 @@ function render(f){
   const fac=(f.facturas||[]).map(x=>'<span class="chip">'+esc(x)+'</span>').join("");
   const fd=f.fecha?new Date(f.fecha+"T12:00").toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}):"";
   const enCamino=viaje&&!E&&!P.volvio;
-  const verMapa=enCamino&&f.camion;
-  const mapaHTML=enCamino?'<div class="card"><h2>Dónde está el camión</h2>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión de Portal"></div><div class="meta" style="margin-top:8px">Posición del GPS '+esc(cuando(f.camion.at))+'</div>':'<div class="aviso">La ubicación del camión no está disponible en este momento. Va a aparecer acá apenas el GPS informe la posición.</div>')+'</div>':"";
+  const verMapa=enCamino&&camion;
+  const mapaHTML=enCamino?'<div class="card"><h2>Dónde está el camión</h2>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión de Portal"></div><div class="meta" style="margin-top:8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>'+(camion.celu?'<span class="vivo">En vivo</span> · ':"Posición del GPS ")+esc(cuando(camion.at))+'</span></div>':'<div class="aviso">La ubicación del camión no está disponible en este momento. Va a aparecer acá apenas el chofer comparta su posición.</div>')+'</div>':"";
+  // aviso cuando cambia la etapa (no la primera vez que se abre la página)
+  const etAhora=entregado?"entregado":malo?"malo":enCamino?"camino":prep?"prep":"antes";
+  if(ETAPA_ANT&&ETAPA_ANT!==etAhora){
+    if(etAhora==="camino")avisar("¡Tu pedido está en camino!",esPrev?"El chofer de Portal salió a repartir. Seguilo en el mapa.":"El camión de Portal salió hacia tu dirección.");
+    else if(etAhora==="prep")avisar("Estamos preparando tu pedido","Empezamos a armarlo en el depósito.");
+    else if(etAhora==="entregado")avisar("¡Pedido entregado!","Gracias por elegir Portal.");
+  }
+  ETAPA_ANT=etAhora;
+  const puedeAvisar=window.Notification&&!fin&&!entregado&&!malo;
+  const avisameHTML=puedeAvisar?'<div class="card avisame"><div><b style="display:block">Avisame en este celular</b><span class="meta">Te llega un aviso cuando tu pedido esté en camino.</span></div><button type="button" id="btnAvisame"'+(Notification.permission!=="default"?" disabled":"")+'>'+(Notification.permission==="granted"?"✓ Activado":Notification.permission==="denied"?"Bloqueado":"🔔 Activar")+'</button></div>':"";
   const app=$("#app");
-  const k=JSON.stringify([f.dest,f.zona,f.facturas,lis,enCamino,!!verMapa]);
+  const k=JSON.stringify([f.dest,f.zona,f.facturas,lis,enCamino,!!verMapa,camion&&camion.celu,camion&&camion.at,avisameHTML]);
   if(app.dataset.k!==k){
     app.dataset.k=k;
-    app.innerHTML=mapaHTML+'<div class="card"><div class="dest">'+esc(f.dest)+'</div><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'
+    app.innerHTML=mapaHTML+avisameHTML+'<div class="card"><div class="dest">'+esc(f.dest)+'</div><div class="meta">'+esc(["Entrega del "+fd,f.zona].filter(Boolean).join(" · "))+'</div>'+(fac?'<div class="chips">'+fac+'</div>':"")+'</div>'
       +'<div class="card"><h2>Detalle</h2><ol>'+lis+'</ol></div>';
     mapa=null;marca=null;
+    const ba=$("#btnAvisame");if(ba)ba.onclick=()=>{try{Notification.requestPermission().then(()=>{app.dataset.k="";render(FICHA)})}catch(e){}};
   }
   if(verMapa&&window.L){
-    const ll=[f.camion.lat,f.camion.lng];
+    const ll=[camion.lat,camion.lng];
     if(!mapa){
       mapa=L.map("mapa",{zoomControl:true,attributionControl:true}).setView(ll,15);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(mapa);
-      const icono=L.divIcon({className:"cam-mk",iconSize:[64,40],iconAnchor:[32,30],html:'<span class="pul"></span><svg viewBox="-2 0 120 62">'+CAMION(false)+'</svg>'});
+      const icono=L.divIcon({className:"cam-mk",iconSize:[84,72],iconAnchor:[42,62],html:'<span class="pul"></span><svg viewBox="0 -4 130 118">'+CAMION3D(false)+'</svg>'});
       marca=L.marker(ll,{icon:icono,title:"Camión de Portal",keyboard:false}).addTo(mapa);
     }else{marca.setLatLng(ll);mapa.panTo(ll,{animate:true})}
   }
@@ -244,8 +318,8 @@ async function cargar(){
     if(!r.ok)throw new Error(r.status);
     const f=await r.json();
     if(!f){vacio("Link vencido","Los links duran unos 10 días. Pedí uno nuevo a Portal.");return}
-    const s=JSON.stringify(f);if(s===ultimo)return;ultimo=s;
-    render(f);
+    const s=JSON.stringify(f);if(s===ultimo)return;const primera=!ultimo;ultimo=s;
+    render(f);if(primera||!vivoTimer)programarVivo();
   }catch(e){if(!ultimo)vacio("No se pudo cargar","Revisá tu conexión e intentá de nuevo en un rato.")}
 }
 cargar();setInterval(()=>{if(!document.hidden)cargar()},60000);
