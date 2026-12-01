@@ -691,8 +691,10 @@
     return GE.actualizar("routes", ruta.id, cambios).then(function () {
       Object.assign(ruta, cambios);
       if (!v) return;
-      var d = vivoDoc(v.id);
-      if (d) return d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: new Date().toISOString(), activo: true, finAt: null }, { merge: true });
+      var d = vivoDoc(v.id), ahoraIso = new Date().toISOString();
+      var cods = {}; ((dc() && dc().inv && dc().inv[ruta.id]) || []).forEach(function (x) { if (x.status === "pending" && x.clientCode) cods[x.clientCode] = 1; });
+      return Promise.all([d ? d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: ahoraIso, activo: true, finAt: null }, { merge: true }) : null]
+        .concat(Object.keys(cods).map(function (c) { var dc2 = vivoCliDoc(ruta, c); return dc2 ? dc2.set({ enCaminoAt: ahoraIso, activo: true, origen: "gestientrega" }, { merge: true }).catch(function () {}) : null; })));
     });
   }
   function dejarDeCompartir(ruta, porCierre) {
@@ -700,6 +702,24 @@
     if (VIVO.activos[v.id]) { delete VIVO.activos[v.id]; vivoGuardarLS(); if (!Object.keys(VIVO.activos).length) vivoParar(); }
     var d = vivoDoc(v.id);
     return d ? d.set({ activo: false, finAt: new Date().toISOString(), finPor: porCierre ? "ruta cerrada" : "chofer" }, { merge: true }).catch(function () {}) : Promise.resolve();
+  }
+  /* 2026-12-01 · «Tomar pedido» por CLIENTE: el chofer lo toca en la pantalla del cliente y a ESE cliente se le activa
+     «¡Tu pedido está en camino!» (link de seguimiento). Doc público: hojaruta/datos/seguimiento_vivo/<salidaId>_<zonaId>_c_<codcli>
+     = { enCaminoAt, activo } (la página del cliente lo consulta cada 20 s). Las facturas pendientes quedan con tomadoAt / tomadoPor. */
+  function cliIdTms(c) { return String(c == null ? "" : c).trim().replace(/[^A-Za-z0-9_\-.~:@+]/g, "_").slice(0, 150) || "sin-codigo"; }
+  function vivoCliDoc(ruta, codigo) { var v = vivoId(ruta); return v && codigo != null && codigo !== "" ? vivoDoc(v.id + "_c_" + cliIdTms(codigo)) : null; }
+  function tomarPedidoCli(ruta, cli, fs) {
+    var ahora = GE.ahora(), quien = (S.driver && S.driver.name) || "", pend = fs.filter(function (x) { return x.status === "pending" && !x.tomadoAt; });
+    var cod = (fs[0] && fs[0].clientCode) || cli.code || "";
+    return Promise.all(pend.map(function (x) { return GE.actualizar("invoices", x.id, { tomadoAt: ahora, tomadoPor: quien }).then(function () { x.tomadoAt = ahora; x.tomadoPor = quien; }); }))
+      .then(function () { var d = vivoCliDoc(ruta, cod); return d ? d.set({ enCaminoAt: new Date().toISOString(), activo: true, origen: "gestientrega" }, { merge: true }) : null; });
+  }
+  function vistaTomarPedido(ruta, cli, fs) {
+    var pend = fs.filter(function (x) { return x.status === "pending"; }); if (!pend.length) return "";
+    var tom = pend.filter(function (x) { return x.tomadoAt; })[0];
+    if (tom) return '<section class="card sec" style="border:2px solid #22c55e"><b style="color:#15803d">🚚 Pedido tomado a las ' + esc(GE.hora(tom.tomadoAt)) + '</b><div class="small muted">El cliente ya ve que su pedido está en camino.</div></section>';
+    return '<section class="card sec" style="border:2px solid #FFD100"><button class="btn btn-primary" style="width:100%;font-size:1.05rem;padding:.9rem" data-acc="tomarPedido"' + (S.ocupado.tomar ? " disabled" : "") + '>🚚 ' + (S.ocupado.tomar ? "Tomando…" : "Tomar pedido · avisar que va en camino") + '</button>' +
+      '<div class="small muted" style="margin-top:.4rem">Al tocarlo, a este cliente le aparece «¡Tu pedido está en camino!» en su link de seguimiento.</div></section>';
   }
   function vistaEnCamino(ruta) {
     if (!ruta || ruta.status === "completed") return "";
@@ -892,7 +912,7 @@
   function vistaPaso4() {
     var ruta = rutaActual(), cli = clienteActual(); if (!ruta || !cli) return "";
     var fs = listInvoices(ruta.id, cli.id);
-    var html = '<section class="card sec"><div><h2>' + esc(cli.businessName) + '</h2><div class="small muted">' + esc(ruta.zoneName) + ' · ' + esc(cli.address || "Dirección no registrada") + '</div></div>';
+    var html = vistaTomarPedido(ruta, cli, fs) + '<section class="card sec"><div><h2>' + esc(cli.businessName) + '</h2><div class="small muted">' + esc(ruta.zoneName) + ' · ' + esc(cli.address || "Dirección no registrada") + '</div></div>';
     if (!fs.length) html += '<div class="vacio"><b>No hay facturas para este cliente</b><div class="small">Administración debe cargar las facturas de la jornada.</div></div>';
     else html += '<div class="lista">' + fs.map(function (f) {
       var est, cls, ic;
@@ -1019,6 +1039,12 @@
       VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
       var d = vivoDoc(v.id); if (d) d.set({ activo: true, finAt: null }, { merge: true }).catch(function () {});
       VIVO.ultimo = null; vivoArrancar(); render();
+    },
+    tomarPedido: function () {
+      var ruta = rutaActual(), cli = clienteActual(); if (!ruta || !cli || S.ocupado.tomar) return;
+      S.ocupado.tomar = true; render();
+      tomarPedidoCli(ruta, cli, listInvoices(ruta.id, cli.id)).then(function () { GE.toast("¡Listo! El cliente ya ve que su pedido está en camino."); })
+        .catch(errorToast("No se pudo tomar el pedido.")).then(function () { S.ocupado.tomar = false; render(); });
     },
     pararCamino: function () {
       var ruta = rutaActual(); if (!ruta) return;
