@@ -5564,6 +5564,25 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
      hojaruta/datos/seguimiento_vivo/<vivoId> = { zonaId, zona, enCaminoAt, activo } (lo lee el link público por id). La posición del camión sale del GPS LoJack (la pone la PC por patente de la zona). */
   const [vivoEco, setVivoEco] = useState(null);
   const [tomandoReparto, setTomandoReparto] = useState(false);
+  /* 2026-12-01 · «Tomar pedido» por BOLETA: el chofer la toma y a ESE cliente se le activa «¡Tu pedido está en camino!».
+     Factura: tomadoAt / tomadoPor (facturas_por_zona). Link público: hojaruta/datos/seguimiento_vivo/ecof_<token del link>
+     = { enCaminoAt, activo } (la página del cliente lo consulta cada 20 s). El token sale de seguimiento_eco/links. */
+  const linksChofer = useLinksSeguimiento();
+  const [tomando, setTomando] = useState(null);
+  const vivoFactura = (facturaId, datos) => {
+    const tk = linksChofer.map && linksChofer.map[facturaId];
+    if (!db || !tk) return Promise.resolve();
+    return db.doc("hojaruta/datos/seguimiento_vivo/ecof_" + tk).set(Object.assign({ origen: "ecommerce", activo: true }, datos), { merge: true }).catch(() => {});
+  };
+  const tomarPedido = async (facturaId) => {
+    if (tomando) return;
+    setTomando(facturaId);
+    const ahora = new Date().toISOString();
+    const ok = await setFacturas(facturas.map((x) => x.id === facturaId ? { ...x, tomadoAt: ahora, tomadoPor: (chofer && chofer.nombre) || "" } : x));
+    if (ok) await vivoFactura(facturaId, { enCaminoAt: ahora });
+    else setErrorGuardado("No se pudo tomar el pedido. Revisá tu conexión y probá de nuevo.");
+    setTomando(null);
+  };
   const vivoRef = useRef(null);
   vivoRef.current = vivoEco;
 
@@ -5661,6 +5680,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
       const vivoId = "eco_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
       const ahora = new Date().toISOString();
       await db.doc("hojaruta/datos/seguimiento_vivo/" + vivoId).set({ zonaId, zona: zona.nombre || "", origen: "ecommerce", enCaminoAt: ahora, activo: true, finAt: null });
+      await Promise.all(facturas.filter((x) => x.zonaId === zonaId && x.estado === "pendiente").map((x) => vivoFactura(x.id, { enCaminoAt: ahora })));
       const ptr = { vivoId, enCaminoAt: ahora, fecha: fechaLocalHoy(), activo: true };
       await db.doc("seguimiento_eco_vivo/" + zonaId).set(ptr);
       vivoRef.current = ptr; setVivoEco(ptr);
@@ -6079,6 +6099,15 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
                   </div>
                   <Badge estado={f.estado} />
                 </div>
+                {f.estado === "pendiente" && (f.tomadoAt ? (
+                  <p className="text-xs font-semibold mt-3 flex items-center gap-1" style={{ color: "#15803d" }}>🚚 Pedido tomado a las {horaHM(f.tomadoAt)} h · el cliente ya ve que está en camino</p>
+                ) : (
+                  <button onClick={() => tomarPedido(f.id)} disabled={tomando === f.id}
+                    className="de-focus w-full mt-3 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
+                    style={{ background: "#0B1B3D", color: "#FED501", opacity: tomando === f.id ? 0.7 : 1 }}>
+                    {tomando === f.id ? "Tomando…" : "🚚 Tomar pedido · avisar que va en camino"}
+                  </button>
+                ))}
                 {f.estado === "pendiente" ? (
                   <button
                     onClick={() => marcarEntregado(f.id)}
