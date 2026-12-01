@@ -641,7 +641,7 @@
      Al tocar «Tomar reparto» en una zona que vino del TMS (importKey "TMS-<salidaId>-<zonaId>"):
        · GestiEntrega: routes/<id> { enCaminoAt, enCaminoPor }
        · TMS (Firestore ecommerce-e7ab2, sesión de la Torre): hojaruta/datos/seguimiento_vivo/<salidaId>_<zonaId>
-           { salidaId, zonaId, routeId, zona, chofer, enCaminoAt, activo, lat, lng, prec, rumbo, vel, at, finAt }
+           { salidaId, zonaId, routeId, zona, enCaminoAt, activo, lat, lng, prec, rumbo, vel, at, finAt } (sin datos personales: lo lee el link público)
          El link público de seguimiento lee ese documento cada 20 s: ahí «salta» que el pedido está en camino y se ve el mapa.
      La ubicación sale del GPS del celular mientras la app está abierta (se pide no bloquear la pantalla). Se guarda como
      mucho cada 30 s, y solo si se movió 30 m o pasaron 2 minutos. «Dejar de compartir» o cerrar la ruta la apagan. */
@@ -691,7 +691,7 @@
       if (!v) return;
       var d = vivoDoc(v.id);
       VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
-      if (d) return d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", chofer: (S.driver && S.driver.name) || "", enCaminoAt: new Date().toISOString(), activo: true, finAt: null }, { merge: true });
+      if (d) return d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: new Date().toISOString(), activo: true, finAt: null }, { merge: true });
     }).then(function () { VIVO.ultimo = null; vivoArrancar(); });
   }
   function dejarDeCompartir(ruta, porCierre) {
