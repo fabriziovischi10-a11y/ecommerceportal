@@ -4286,7 +4286,7 @@ INF.splice(INF.findIndex(r=>r.id==="ordenes")+1,0,{id:"costos",cat:"Operación",
    Un link público por destino (cliente de preventa o sucursal). Las fichas las arma la PC del depósito cada 10 min
    (depositos-3d/.claude/seguimiento.js) en la RTDB del Parte diario: seguimiento_idx/<salidaId>/<k> = {t,dest,tipo,fecha}.
    La página pública es ecommerceportal/seguimiento.html?t=<token> (sin login, solo esa ficha, sin importes). */
-const SEG_URL="https://fabriziovischi10-a11y.github.io/ecommerceportal/seguimiento.html?t=";
+const SEG_URL="https://distribuidora-portal-envios.github.io/?t=";
 const SEG_DB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento_idx/";
 const segCod=e=>e&&e.c?"PT-"+e.c.slice(0,4)+"-"+e.c.slice(4):"";
 /* mail (2026-12-01): abre el correo de la PC con asunto y mensaje listos; falta poner el mail del cliente */
