@@ -567,7 +567,7 @@ function vPicking(){const x=pedidoActual();if(!x){ST.vista="pedidos";return vPed
     h+='<div class="actual '+e+'"><div class="fila entre"><span class="badge '+et[1]+'">'+et[0]+'</span><span class="cods mono">Cód. '+esc(l.c)+(l.ean?' · '+esc(l.ean):"")+'</span></div>'
       +'<div class="desc">'+esc(l.d)+'</div>'+ubiHtml(l,true)
       +'<div class="cant"><span class="q">'+fN(l.q)+'</span><span class="u">unidades</span>'+(equiTxt(l.q,l.equi)?'<span class="eq">'+esc(equiTxt(l.q,l.equi))+'</span>':"")+'</div>'
-      +(l.tomado!=null||l.estado==="faltante"?'<div class="small" style="margin-top:4px">Tomaste <b>'+fN(l.tomado||0)+'</b>'+(l.motivo?' · '+esc(l.motivo):"")+(l.por?' · '+esc(l.por):"")+(e==="cambio"?' · <b style="color:var(--orange)">ahora piden '+fN(l.q)+' (antes '+fN(l.qVista)+')</b>':"")+'</div>':"")
+      +(l.tomado!=null||l.estado==="faltante"?'<div class="small" style="margin-top:4px">Tomaste <b>'+fN(l.tomado||0)+'</b>'+(vencTxt(l)?' · 📅 vence <b>'+esc(vencTxt(l))+'</b>':"")+(l.motivo?' · '+esc(l.motivo):"")+(l.por?' · '+esc(l.por):"")+(e==="cambio"?' · <b style="color:var(--orange)">ahora piden '+fN(l.q)+' (antes '+fN(l.qVista)+')</b>':"")+'</div>':"")
       +(resuelta(e)?"":'<div class="hint"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M15 8v8"/></svg>'+(l.ean?"Escaneá el producto para verificarlo":"Sin código de barras: ingresá el código interno del producto")+'</div>')
       +'<div class="acc"><button class="btn btn-lg" data-a="no-hay" style="border-color:rgba(224,38,28,.6);color:var(--rose)">No hay</button>'
       +(resuelta(e)?'<button class="btn btn-lg" data-a="cantidad">Corregir</button>':l.ean?'<button class="btn btn-lg" data-a="saltar">Saltear ›</button>':'<button class="btn btn-lg btn-primary" data-a="sin-escanear">Ingresar código</button>')+'</div>'
@@ -596,7 +596,7 @@ function siguiente(){if(ST.vista==="revisar"){render();return}const x=pedidoActu
   const sig=A.slice(i+1).concat(A.slice(0,i)).find(l=>!resuelta(est(l)));ST.sel=sig?sig.k:ST.sel;render();window.scrollTo({top:0,behavior:"smooth"})}
 function lineaSel(){const x=pedidoActual();if(!x)return null;return activas(x.pasillos[ST.yo.pasillo]).find(l=>l.k===ST.sel)||null}
 /* escaneo: EAN o código interno */
-function procesarCodigo(cod){cod=String(cod||"").trim();if(!cod)return;if(ST.vista==="control"){ctlProcesarCodigo(cod);return}const x=pedidoActual();if(!x)return;
+function procesarCodigo(cod){cod=String(cod||"").trim();if(!cod)return;{const g=gs1Venc(cod);if(g){ST.vencScan={ean:g.ean,f:g.f,at:Date.now()};cod=g.ean}}if(ST.vista==="control"){ctlProcesarCodigo(cod);return}const x=pedidoActual();if(!x)return;
   const n=normCod(cod),A=activas(x.pasillos[ST.yo.pasillo]),l=lineaSel();
   const coincide=z=>(z.ean&&normCod(z.ean)===n)||normCod(z.c)===n;
   if(l&&coincide(l)){if(yaPiqueado(l)){pkYaPiqueado(l);return}senal("ok");pedirCantidad(l);return}
@@ -620,6 +620,116 @@ function aprenderEan(l,ean){const c=String(l.c==null?"":l.c).trim(),k=c.replace(
 function ofrecerAprender(l,cod,seguir){senal("info");
   pedirCodInterno(l,()=>{aprenderEan(l,cod).then(()=>{toast("📚 Código aprendido: "+cod+" es «"+l.d+"»");seguir()}).catch(e=>toast("No se pudo guardar el código: "+e.message,"err"))},
     'Escaneaste el código <b class="mono">'+esc(cod)+'</b>, que la app todavía no conoce. Si es de este producto, escribí su <b>código interno</b> para confirmarlo y la app lo va a reconocer de ahora en adelante.')}
+/* VENCIMIENTO (2026-12-01): al confirmar la cantidad se pide la fecha de vencimiento de lo que se sacó.
+   Obligatoria en los rubros de picking/config/vencCats (por defecto «Alimentos»); en el resto se puede seguir «Sin fecha».
+   Formas de cargarla: escribirla (DDMMAA, DD/MM/AAAA o MMAA = último día del mes), dictarla (micrófono, es-AR), sacarle una foto
+   (lee el texto con Tesseract.js y toma la fecha más lejana) o escanear un código GS1-128 con (17) (queda sola).
+   La app sugiere las fechas del WMS de las ubicaciones del producto (picking/ubicaciones, 3.er dato aaaammdd).
+   Se guarda en pedidos/<id>/pasillos/<p>/lineas/<cod>/venc = {lotes:[{f:"aaaa-mm-dd",q}], metodo, por, porId, at}. */
+const VENC_CATS_DEF = ["Alimentos"];
+const VENC_PRONTO_DIAS = 30;
+function vencObligatorio(l) {
+  const it = (ST.cat || {})[l.c] || (ST.cat || {})[keyDe(l.c)] || [];
+  let a = String(it[2] || "").trim().toLowerCase(), b = String(it[3] || "").trim().toLowerCase();
+  if (!a && l.cat) { const p = String(l.cat).split(">"); a = (p[0] || "").trim().toLowerCase(); b = (p[1] || "").trim().toLowerCase(); }
+  const L = (ST.config && ST.config.vencCats) || VENC_CATS_DEF;
+  return L.some(c => { c = String(c).trim().toLowerCase(); return c && (c === a || c === a + ">" + b); });
+}
+const fV = f => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(f || ""); return m ? m[3] + "/" + m[2] + "/" + m[1].slice(2) : ""; };
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+function vArmar(d, m, a) {
+  if (!m || !a) return null; if (a < 100) a += 2000;
+  if (m < 1 || m > 12 || a < 2020 || a > 2045) return null;
+  const ult = new Date(a, m, 0).getDate(); if (!d) d = ult; if (d < 1 || d > ult) return null;
+  return a + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+const MESES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, jan: 1, apr: 4, aug: 8, dec: 12 };
+/* lo que se escribe o se dicta: «150327», «15/03/27», «0327», «15 de marzo del 2027», «marzo 27» */
+function vParse(t) {
+  t = String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const mm = t.match(/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*/);
+  if (mm) {
+    const nums = (t.replace(mm[0], " ").match(/\d+/g) || []).map(Number), m = MESES[mm[1]];
+    if (nums.length >= 2) return vArmar(nums[0], m, nums[nums.length - 1]);
+    if (nums.length === 1) return vArmar(0, m, nums[0]);
+    return null;
+  }
+  const g = t.match(/\d+/g) || [];
+  if (g.length >= 3) return vArmar(+g[0], +g[1], +g[2]);
+  if (g.length === 2) return vArmar(0, +g[0], +g[1]);
+  if (g.length === 1) { const x = g[0];
+    if (x.length === 4) return vArmar(0, +x.slice(0, 2), +x.slice(2));
+    if (x.length === 6 || x.length === 8) return vArmar(+x.slice(0, 2), +x.slice(2, 4), +x.slice(4)); }
+  return null;
+}
+/* texto de una foto: busca todas las fechas y devuelve la más lejana (en los envases suele estar también la de elaboración) */
+function vDeFoto(t) {
+  t = String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[oO](?=\d)|(?<=\d)[oO]/g, "0");
+  const c = [];
+  for (const m of t.matchAll(/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2,4})/g)) { const f = vArmar(+m[1], +m[2], +m[3]); if (f) c.push(f); }
+  for (const m of t.matchAll(/(?<![\d\/.\-])(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})(?![\d\/.\-])/g)) { const f = vArmar(0, +m[1], +m[2]); if (f) c.push(f); }
+  for (const m of t.matchAll(/(\d{1,2})?\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\.?\s*(\d{2,4})/g)) { const f = vArmar(m[1] ? +m[1] : 0, MESES[m[2]], +m[3]); if (f) c.push(f); }
+  return c.sort().pop() || null;
+}
+/* GS1-128: (01)GTIN … (17)AAMMDD → {ean, f} */
+function gs1Venc(cod) {
+  const x = String(cod || "").replace(/^\]C1/, "");
+  let m = /\(01\)(\d{14}).*?\(17\)(\d{6})/.exec(x);
+  if (!m) { const p = x.split("\x1d"); m = /^01(\d{14})(?:10[^\x1d]*)?17(\d{6})/.exec(p[0]) || /^01(\d{14})17(\d{6})/.exec(x);
+    if (!m && /^01\d{14}/.test(p[0])) for (const q of p.slice(1)) { const z = /^17(\d{6})/.exec(q); if (z) { m = [0, p[0].slice(2, 16), z[1]]; break; } } }
+  if (!m) return null;
+  const a = +m[2].slice(0, 2), mes = +m[2].slice(2, 4), d = +m[2].slice(4, 6), fch = vArmar(d, mes, a);
+  return fch ? { ean: m[1].replace(/^0/, ""), f: fch } : null;
+}
+let TESS = null;
+function cargarTesseract() { if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return TESS || (TESS = new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = () => ok(window.Tesseract); sc.onerror = () => { TESS = null; mal(new Error("sin conexión")); }; document.head.appendChild(sc); })); }
+function pedirVencimiento(l, n, ok) {
+  const obl = vencObligatorio(l), prev = l.venc && l.venc.lotes ? l.venc.lotes.map(x => ({ f: x.f, q: Number(x.q) || 0 })) : [];
+  const sug = [...new Set((ubiDe(l.c) || []).map(u => Number(u[2]) || 0).filter(v => v > 20200000).map(v => { const z = String(v); return z.slice(0, 4) + "-" + z.slice(4, 6) + "-" + z.slice(6, 8); }))];
+  const scan = ST.vencScan && Date.now() - ST.vencScan.at < 120e3 && l.ean && normCod(ST.vencScan.ean) === normCod(l.ean) ? ST.vencScan.f : null;
+  let lotes = prev.length ? prev : [], fAct = scan || "", metodo = scan ? "gs1" : "teclado", avisoVencido = false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const m = modal("Fecha de vencimiento", '<div class="small muted mono">Cód. ' + esc(l.c) + ' · ' + fN(n) + ' u</div><div style="font:800 1.1rem/1.25 var(--f-disp);margin:.2rem 0 .4rem">' + esc(l.d) + '</div>'
+    + (obl ? '<div class="small" style="color:var(--amber);font-weight:800;margin-bottom:6px">Obligatoria para este rubro</div>' : "")
+    + '<div id="vc-lotes"></div>'
+    + (sug.length ? '<div class="small muted" style="margin:4px 0 2px">Según el WMS:</div><div class="chips">' + sug.map(f => '<button class="chip" data-vf="' + f + '">' + fV(f) + '</button>').join("") + '</div>' : "")
+    + '<input id="vc-t" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AA o MM/AA" aria-label="Fecha de vencimiento" style="font-size:1.6rem;text-align:center;margin-top:8px" value="' + (fAct ? fV(fAct) : "") + '">'
+    + '<div id="vc-v" style="text-align:center;font-weight:800;min-height:1.4em;margin-top:6px"></div>'
+    + '<div class="fila" style="gap:8px;justify-content:center;margin-top:6px">' + (SR ? '<button class="btn" id="vc-voz">🎤 Dictar</button>' : "") + '<label class="btn" for="vc-foto" style="cursor:pointer">📷 Foto</label><input id="vc-foto" type="file" accept="image/*" capture="environment" hidden></div>'
+    + '<div class="fila" style="justify-content:center;margin-top:8px"><label class="small" for="vc-q">Unidades con esta fecha</label><input id="vc-q" type="number" inputmode="numeric" min="1" style="width:90px"><button class="btn btn-sm" id="vc-mas">＋ Otra fecha</button></div>'
+    + '<div class="m-acc"><button class="btn btn-lg" data-a="m-cerrar">Cancelar</button>' + (obl ? "" : '<button class="btn btn-lg" id="vc-sin">Sin fecha</button>') + '<button class="btn btn-lg btn-success" id="vc-ok">Confirmar</button></div>', { fijo: true });
+  const inp = m.querySelector("#vc-t"), vv = m.querySelector("#vc-v"), qI = m.querySelector("#vc-q"), lt = m.querySelector("#vc-lotes");
+  const usadas = () => lotes.reduce((a, x) => a + x.q, 0);
+  const pintarLotes = () => { lt.innerHTML = lotes.length ? lotes.map((x, i) => '<div class="fila entre small" style="padding:3px 0;border-bottom:1px solid var(--border)"><span>📅 <b>' + fV(x.f) + '</b> · ' + fN(x.q) + ' u</span><button class="btn btn-sm btn-ghost" data-vx="' + i + '" aria-label="Quitar">✕</button></div>').join("") : "";
+    lt.querySelectorAll("[data-vx]").forEach(b => b.onclick = () => { lotes.splice(+b.dataset.vx, 1); pintarLotes(); }); qI.value = Math.max(1, n - usadas()); };
+  const mostrar = () => { avisoVencido = false; if (!fAct) { vv.innerHTML = inp.value.trim() ? '<span style="color:var(--rose)">Fecha no válida</span>' : ""; return; }
+    const dias = Math.round((new Date(fAct) - new Date(hoyISO())) / 864e5);
+    vv.innerHTML = dias < 0 ? '<span style="color:var(--rose)">⚠ VENCIDO el ' + fV(fAct) + '</span>' : dias <= VENC_PRONTO_DIAS ? '<span style="color:var(--orange)">Vence pronto: ' + fV(fAct) + ' (' + pl(dias, "día", "días") + ')</span>' : '<span style="color:var(--emerald)">Vence el ' + fV(fAct) + '</span>'; };
+  const poner = (f, met) => { fAct = f; metodo = met; inp.value = fV(f); mostrar(); };
+  inp.oninput = () => { fAct = vParse(inp.value); metodo = "teclado"; mostrar(); };
+  m.querySelectorAll("[data-vf]").forEach(b => b.onclick = () => poner(b.dataset.vf, "wms"));
+  if (SR) m.querySelector("#vc-voz").onclick = () => { try { const r = new SR(); r.lang = "es-AR"; r.maxAlternatives = 4; r.interimResults = false;
+    vv.innerHTML = '<span class="muted">🎤 Escuchando… decí la fecha (ej. «15 de marzo del 27»)</span>';
+    r.onresult = e => { const alts = [...e.results[0]].map(x => x.transcript); for (const t of alts) { const f = vParse(t); if (f) { poner(f, "voz"); return; } } vv.innerHTML = '<span style="color:var(--rose)">Entendí «' + esc(alts[0] || "") + '»: escribila</span>'; };
+    r.onerror = e => { vv.innerHTML = '<span style="color:var(--rose)">No se pudo usar el micrófono (' + esc(e.error || "") + ')</span>'; }; r.start(); } catch (e) { vv.textContent = "Micrófono no disponible"; } };
+  m.querySelector("#vc-foto").onchange = async ev => { const fl = ev.target.files && ev.target.files[0]; if (!fl) return;
+    vv.innerHTML = '<span class="muted">📷 Leyendo la fecha de la foto… (la primera vez tarda un poco)</span>';
+    try { const T = await cargarTesseract(); const r = await T.recognize(fl, "eng"); const f = vDeFoto(r.data.text);
+      if (f) { poner(f, "foto"); vv.innerHTML += '<div class="small muted">Leída de la foto: revisá que esté bien</div>'; } else vv.innerHTML = '<span style="color:var(--rose)">No pude leer la fecha en la foto: escribila o dictala</span>'; }
+    catch (e) { vv.innerHTML = '<span style="color:var(--rose)">No se pudo leer la foto (' + esc(e.message || "") + ')</span>'; } ev.target.value = ""; };
+  m.querySelector("#vc-mas").onclick = () => { if (!fAct) { vv.innerHTML = '<span style="color:var(--rose)">Primero poné una fecha</span>'; return; }
+    const q = Math.max(1, Math.round(Number(qI.value) || 0)); if (usadas() + q >= n) { vv.innerHTML = '<span style="color:var(--rose)">Ya no quedan unidades para otra fecha</span>'; return; }
+    lotes.push({ f: fAct, q }); fAct = ""; inp.value = ""; mostrar(); pintarLotes(); inp.focus(); };
+  m.querySelector("#vc-ok").onclick = () => {
+    const L = lotes.slice(); if (fAct) L.push({ f: fAct, q: Math.max(1, n - usadas()) });
+    if (!L.length) { vv.innerHTML = '<span style="color:var(--rose)">' + (obl ? "La fecha es obligatoria para este producto" : "Poné una fecha o tocá «Sin fecha»") + '</span>'; return; }
+    if (L.some(x => x.f < hoyISO()) && !avisoVencido) { avisoVencido = true; senal("err"); vv.innerHTML = '<span style="color:var(--rose)">⚠ Hay una fecha VENCIDA. ¿Seguro? Tocá Confirmar otra vez.</span>'; return; }
+    cerrarModal(); ST.vencScan = null; ok({ lotes: L, metodo, por: ST.yo.nombre, porId: ST.yo.id, at: ahora() }); };
+  if (!obl) m.querySelector("#vc-sin").onclick = () => { cerrarModal(); ok(null); };
+  pintarLotes(); if (fAct) mostrar(); setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
+}
+const vencTxt = l => l && l.venc && l.venc.lotes && l.venc.lotes.length ? l.venc.lotes.map(x => fV(x.f) + (l.venc.lotes.length > 1 ? " (" + fN(x.q) + ")" : "")).join(" · ") : "";
 /* MANDAR AL CUARTITO (2026-11-20): si el pickeador no encuentra un producto en su pasillo y está en el Cuartito, lo manda al pasillo
    Cuartito DEL MISMO PEDIDO (misma zona / orden): la línea pasa a pasillos/cuartito/lineas/<cod> con derivado={desde,por,porId,at} y le aparece a
    quien piquea el Cuartito. Solo si todavía no lo sacó (sin unidades tomadas). Si el Cuartito ya estaba terminado en ese pedido, se reabre. */
@@ -662,8 +772,10 @@ function pedirCantidad(l){const q=Number(l.q)||0,equi=Number(l.equi)||1;let n=l.
   m.querySelector("#q-menos").onclick=()=>set(n-1);m.querySelector("#q-mas").onclick=()=>set(n+1);
   m.querySelector("#q-todo").onclick=()=>set(q);m.querySelector("#q-cero").onclick=()=>set(0);
   if(false){m.querySelector("#q-bm").onclick=()=>set(n-equi);m.querySelector("#q-bp").onclick=()=>set(n+equi)}
-  m.querySelector("#q-ok").onclick=()=>{cerrarModal();const e=n>=q?"ok":n>0?"parcial":"faltante";guardarLinea(l,n,e,n<q?(l.motivo||null):null);
-    senal(e==="ok"?"ok":"info",e==="ok"?"✓ "+fN(n)+" u cargadas":e==="parcial"?"Parcial: "+fN(n)+" de "+fN(q):"Marcado como faltante");setTimeout(siguiente,60)}}
+  m.querySelector("#q-ok").onclick=()=>{cerrarModal();const e=n>=q?"ok":n>0?"parcial":"faltante";
+    const fin=venc=>{if(venc)guardar(rutaLinea(l.k)+"/venc",venc);guardarLinea(l,n,e,n<q?(l.motivo||null):null);
+      senal(e==="ok"?"ok":"info",e==="ok"?"✓ "+fN(n)+" u cargadas"+(venc?" · vence "+fV(venc.lotes[0].f):""):e==="parcial"?"Parcial: "+fN(n)+" de "+fN(q):"Marcado como faltante");setTimeout(siguiente,60)};
+    if(n>0)pedirVencimiento(l,n,fin);else fin(null)}}
 function noHay(l){const MOT=["No hay stock","No lo encuentro","Roto / vencido","Hay menos"];let mot="";
   const m=modal("No hay: "+l.d,'<p class="small muted" style="margin-top:0">Queda como <b>faltante</b> para el supervisor. Motivo (opcional):</p><div class="chips">'+MOT.map(x=>'<button class="chip" data-m="'+esc(x)+'">'+esc(x)+'</button>').join("")+'</div>'
     +'<input id="nh-t" placeholder="Otro motivo…" style="margin-top:10px"><label for="nh-n">¿Encontraste algunas? (unidades)</label><input id="nh-n" type="number" inputmode="numeric" min="0" value="0">'
@@ -1174,7 +1286,7 @@ function pasTiemposHtml(x){const P=pasillosDePed(x);if(!P.length)return"";let to
 function verPedido(id){const x=ST.pedidos[id]||(ST.archivo||{})[id];if(!x)return;const P=pasillosDePed(x);const INC={};ctlIncidencias(x).forEach(r=>{const kk=r.k.replace(/#c$/,"");if(r.tipo!=="sobrante"&&!INC[kk])INC[kk]=r});const MF={};CTL_ETAPAS.forEach(s=>{const LL=(((x.control||{})[s]||{}).lineas)||{};Object.keys(LL).forEach(k=>{if(LL[k]&&LL[k].motivoFalta)MF[k]=LL[k]})});
   modal("Pedido "+pedTit(x)+(x.nro?"":" · "+fFecha(x.fecha)),lineaTiempoHtml(x)+pasTiemposHtml(x)+ctlIncidenciasHtml(x)+P.map(p=>{const pp=x.pasillos[p],ps=pasDe(p),{A}=lineasOrdenadas(pp);
     return'<h3 style="margin-top:.6rem;color:'+esc(ps.color)+'">'+esc(ps.nombre)+' <span class="small muted">'+esc(pp.estado||"pendiente")+(pp.picker?" · "+esc(pp.picker):"")+'</span></h3><table class="tabla"><thead><tr><th>Producto</th><th class="num">Tom./Ped.</th><th>Estado</th></tr></thead><tbody>'
-      +A.map(l=>{const e=est(l);return'<tr><td>'+esc(l.d)+'<div class="small muted mono">'+esc(l.c)+' · '+esc(ubiCorta(l))+'</div>'+(l.motivo?'<div class="small" style="color:var(--rose)">'+esc(l.motivo)+'</div>':"")+'</td><td class="num mono">'+(l.tomado!=null?fN(l.tomado):"–")+'/'+fN(l.q)+'</td><td><span class="badge '+EST_T[e][1]+'">'+EST_T[e][0]+'</span>'+(INC[l.k]?'<div style="margin-top:3px"><span class="badge '+CTL_INC[INC[l.k].tipo][1]+'">⚠ '+CTL_INC[INC[l.k].tipo][0]+'</span></div>':"")+(MF[l.k]?'<div class="small" style="margin-top:3px;color:var(--amber)">Parcial: '+esc(MF[l.k].motivoFalta)+(MF[l.k].motivoPor?' · '+esc(MF[l.k].motivoPor):"")+'</div>':"")+'</td></tr>'}).join("")+'</tbody></table>'}).join("")
+      +A.map(l=>{const e=est(l);return'<tr><td>'+esc(l.d)+'<div class="small muted mono">'+esc(l.c)+' · '+esc(ubiCorta(l))+'</div>'+(vencTxt(l)?'<div class="small" style="color:'+(l.venc.lotes.some(x=>x.f<hoyISO())?"var(--rose)":"var(--emerald)")+'">📅 Vence '+esc(vencTxt(l))+'</div>':"")+(l.motivo?'<div class="small" style="color:var(--rose)">'+esc(l.motivo)+'</div>':"")+'</td><td class="num mono">'+(l.tomado!=null?fN(l.tomado):"–")+'/'+fN(l.q)+'</td><td><span class="badge '+EST_T[e][1]+'">'+EST_T[e][0]+'</span>'+(INC[l.k]?'<div style="margin-top:3px"><span class="badge '+CTL_INC[INC[l.k].tipo][1]+'">⚠ '+CTL_INC[INC[l.k].tipo][0]+'</span></div>':"")+(MF[l.k]?'<div class="small" style="margin-top:3px;color:var(--amber)">Parcial: '+esc(MF[l.k].motivoFalta)+(MF[l.k].motivoPor?' · '+esc(MF[l.k].motivoPor):"")+'</div>':"")+'</td></tr>'}).join("")+'</tbody></table>'}).join("")
     +'<div class="m-acc"><button class="btn" data-a="m-cerrar">Cerrar</button></div>')}
 function sFaltantes(){const F=[];Object.values(ST.pedidos).forEach(x=>pasillosDePed(x).forEach(p=>activas(x.pasillos[p]).forEach(l=>{const e=est(l);if(e==="parcial"||e==="faltante")F.push({x,p,l,e})})));
   if(!F.length)return'<div class="vacio">Sin faltantes en los pedidos activos.</div>';
@@ -1230,7 +1342,8 @@ async function wmsPasillo(k,p){const ps=p?pasDe(p):null,[a,b]=String(((ps&&ps.ca
   listaPasillos().forEach(q=>{if(q.codigos&&q.codigos[k]&&q.id!==p)upd["pasillos/"+q.id+"/codigos/"+k]=null});
   if(ps&&!(ps.cats||[]).length)upd["pasillos/"+p+"/codigos/"+k]=true;   // pasillo sin categorías (Cuartito): va por su lista de códigos
   await db.ref("picking").update(upd)}
-function sAjustes(){return'<div class="card"><h3>PIN de supervisión</h3><p class="small muted" style="margin-top:0">Es solo para que los chicos no entren por error: no es una contraseña segura (cualquiera con conocimientos lo puede ver).</p><div class="fila" style="flex-wrap:nowrap"><input id="pin-n" inputmode="numeric" placeholder="PIN nuevo"><button class="btn btn-primary" data-a="pin-set">Guardar</button></div></div>'
+function sAjustes(){const vc=(ST.config&&ST.config.vencCats)||VENC_CATS_DEF;return'<div class="card" style="margin-bottom:10px"><h3>Vencimiento obligatorio</h3><p class="small muted" style="margin-top:0">Rubros en los que el pickeador tiene que cargar la fecha de vencimiento («Categoría» o «Categoría>Subcategoría», separados por coma). En el resto puede seguir «Sin fecha».</p><div class="fila" style="flex-wrap:nowrap"><input id="vc-cats" value="'+esc(vc.join(", "))+'"><button class="btn btn-primary" data-a="vc-cats">Guardar</button></div></div>'
+  +'<div class="card"><h3>PIN de supervisión</h3><p class="small muted" style="margin-top:0">Es solo para que los chicos no entren por error: no es una contraseña segura (cualquiera con conocimientos lo puede ver).</p><div class="fila" style="flex-wrap:nowrap"><input id="pin-n" inputmode="numeric" placeholder="PIN nuevo"><button class="btn btn-primary" data-a="pin-set">Guardar</button></div></div>'
   +'<div class="card" style="margin-top:10px"><h3>Datos</h3><p class="small muted" style="margin:0">Ubicaciones del WMS: '+esc(ST.ubicFecha||"—")+' · Catálogo: '+fN(Object.keys(ST.cat||{}).length)+' productos.</p><button class="btn btn-sm" style="margin-top:8px" data-a="recargar-cat">Volver a bajar el catálogo</button></div>'}
 /* ---------- Tiempos: rendimiento por integrante y por pedido (pedidos activos + archivados) ---------- */
 function cargarArchivo(){ST.archivoCargando=true;
@@ -1527,6 +1640,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
       m.querySelectorAll("[data-mv]").forEach(x=>x.onclick=async()=>{await agregarCats(x.dataset.mv,[c]);cerrarModal();toast("Movida a "+pasDe(x.dataset.mv).nombre)});
       m.querySelector("#cm-del").onclick=async()=>{await R("pasillos/"+p+"/cats").set((ST.pasillos[p].cats||[]).filter((z,j)=>j!==i));cerrarModal();toast("Categoría quitada")};break}
     case"cat-add":{const c=$("#cat-nueva").value.trim(),p=$("#cat-nueva-p").value;if(!c)return;await agregarCats(p,[c]);toast("Agregada a "+pasDe(p).nombre);break}
+    case"vc-cats":{const L=$("#vc-cats").value.split(",").map(x=>x.trim()).filter(Boolean);await R("config/vencCats").set(L);toast("Guardado: "+(L.join(", ")||"ningún rubro"));break}
     case"pin-set":{const v=$("#pin-n").value.trim();if(v.length<3)return toast("Poné al menos 3 números","err");await R("config/pinSupervisor").set(v);toast("PIN guardado");break}
     /* control a ciegas */
     case"ctl-ir":ST.vista="ctl-integrantes";render();window.scrollTo(0,0);break;
