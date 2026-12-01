@@ -597,7 +597,7 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
   // Sale de la app galpon-racks: planta SOTIC (origen = esquina SO interior, x al Este, y al Norte, en metros) y racks de la
   // «Modificación 1» del usuario (la misma del Excel Posiciones-galpon-D15.xlsx). Va a escala real (1 u ≈ 3,3 m), girado para
   // que quede vertical: el muro de los portones (y = 0) mira al este, hacia el picking del Dep. 3, y el extremo oeste queda al sur.
-  // Caras AX…BO (filas), BP (muro Este) y BQ (muro Sur). Todavía no tiene stock del sistema: solo estructura.
+  // Caras AX…BM (8 filas, plano definitivo 2026-12-01), BP (muro Este) y BQ (muro Sur). Todavía no tiene stock del sistema: solo estructura.
   {
     const MT = 1 / 3.3;                              // metros → unidades
     const ESTE_G = -128, SUR_G = 335;                // px del plano: muro de portones y extremo sur
@@ -605,14 +605,15 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
     const gw = ([x, y]) => [X(ESTE_G) - y * MT, Z(SUR_G) - x * MT * LARGO_G];   // (x, y) del galpón → (x, z) de la escena
     const gpx = ([x, y]) => { const [wx, wz] = gw([x, y]); return [wx / S + 640, wz / S + 320]; };
     const COLOR_G = 0x7A4FB5;
-    // Planta del galpón (muro Este inclinado y muro Norte con quiebre), igual que en galpon-racks
-    const xs = 64.03, kE = 0.352, jog = 46.9, sN = 0.086, y0 = 15.03, yj = y0 + sN * jog;
-    const xne = (xs - kE * (yj + 0.30 - sN * jog)) / (1 + kE * sN), yne = yj + 0.30 + sN * (xne - jog);
-    const POLY_G = [[0, 0], [xs, 0], [xne, yne], [jog, yj + 0.30], [jog, yj], [0, y0]];
-    playon(ESTE_G - 1, SUR_G - 64.03 * LARGO_G / 0.33 - 3, -100, SUR_G + 3);   // patio de maniobras frente a los portones (hasta el picking)
+    // Planta del galpón según el PLANO DEFINITIVO del usuario (2026-12-01, «PLANO ELÉCTRICO EL PORTAL DISTRIBUIDORA.pdf»):
+    // muro de portones 58,55 m; extremo oeste 15,37 m; lindero norte (cerca olímpica) inclinado de 52 m hasta 20,2 m de ancho;
+    // extremo este inclinado de 21,27 m. (El pequeño quiebre del lindero norte a ~40 m no se dibuja.)
+    const xs = 58.55, y0 = 15.37, xne = 51.65, yne = 20.2;
+    const POLY_G = [[0, 0], [xs, 0], [xne, yne], [0, y0]];
+    playon(ESTE_G - 1, SUR_G - xs * LARGO_G / 0.33 - 3, -100, SUR_G + 3);   // patio de maniobras frente a los portones (hasta el picking)
     edificio(POLY_G.map(gpx), COLOR_G);
-    // Portones en el muro de y = 0 (centro a lo largo del muro, ancho 3,6 m)
-    [11.14, 30.48, 61.92].forEach((c, i) => { const [x, z] = gw([c, 0]); hacerPorton(x + 0.03, z, Math.PI / 2, i + 1, 3.6 * MT * LARGO_G, 4.6 * MT); });
+    // Portones en el muro de y = 0, frente a los túneles del rack del muro (módulos 3, 10 y 22), ancho 2,25 m
+    [7.0, 23.9, 52.9].forEach((c, i) => { const [x, z] = gw([c, 0]); hacerPorton(x + 0.03, z, Math.PI / 2, i + 1, 2.25 * MT * LARGO_G, 4.6 * MT); });
 
     // Racks (medidas SOTIC): bastidor 0,118 de ancho y 1,10 de fondo; espalda con espalda separados 0,05
     const F = 0.118, D = 1.10, G = 0.05, PORTICO = 8.5;
@@ -624,13 +625,17 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
     };
     const mods = (txt) => txt.split(",").map((s) => { const [t, w] = s.split("@"); return { t, w: w ? +w : 2.3 }; });
     const RACKS_G = [
-      { id: "P1", x: 0.2, y: 0.25, ang: 0, doble: false, caras: ["BQ"], mods: mods("S,S,S,S,TV,S,S,S,S,S,S,S,TV,S,S,S,S,S,S,S,S,S,S,S,S,TV") },
-      { id: "E1", x: 62.13, y: 4.63, ang: 109.4, doble: false, caras: ["BP"], mods: mods("AX,AX,AX,AX") },
+      // Plano definitivo (2026-12-01): rack del muro de portones de 23 módulos con túneles en el 3, el 10 y el 22 (frente a los portones)
+      { id: "P1", x: 0.85, y: 0.6, ang: 0, doble: false, caras: ["BQ"], mods: mods("S,S,TV,S,S,S,S,S,S,TV,S,S,S,S,S,S,S,S,S,S,S,TV,S") },
+      // rack de 6 módulos a lo largo del muro este inclinado (21,27 m)
+      { id: "E1", x: 56.5, y: 5.3, ang: 108.9, doble: false, caras: ["BP"], mods: mods("AX,AX,AX,AX,AX,AX") },
     ];
+    // 8 filas dobles (antes 9): la 1.ª a 5,30 m del extremo oeste y después cada 5,47 m (pasillos de 3,12 m); arrancan a 3,70 m del rack del muro
     const FILAS = ["AX,AX,TAX,AX", "AX,AX,TAX,AX", "AX,AX,TAX,AX,AX@1.2", "AX,AX,TAX,AX,AX@1.2", "AX,AX,TAX,AX,AX", "AX,AX,TAX,AX,AX",
-      "AX,AX,TAX,AX,AX", "AX,AX,TAX,AX,AX,AX@1.2", "AX,AX,TAX,AX,AX,AX"];
+      "AX,AX,TAX,AX,AX", "AX,AX,TAX,AX,AX,AX@1.2"];
+    const X_FILA = [5.30, 10.77, 16.24, 21.71, 27.18, 32.65, 38.12, 43.55];
     const letra = (n) => { let s = ""; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
-    FILAS.forEach((m, i) => RACKS_G.push({ id: "F" + (i + 1), x: 3.5 + 2 * D + G + 6 * i, y: 4.93, ang: 90, doble: true, caras: [letra(50 + 2 * i), letra(51 + 2 * i)], mods: mods(m) }));
+    FILAS.forEach((m, i) => RACKS_G.push({ id: "F" + (i + 1), x: X_FILA[i] + 2 * D + G, y: 5.4, ang: 90, doble: true, caras: [letra(50 + 2 * i), letra(51 + 2 * i)], mods: mods(m) }));
 
     // Bastidores (parantes) y largueros con InstancedMesh; los estantes de tablilla como placas finas
     const postes = [], vigas = [], placas = [];
@@ -671,7 +676,7 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
     });
     mPlaca.count = placas.length;
     [mPost, mViga, mPlaca].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.needsUpdate = true; scene.add(m); });
-    const [cx, cz] = gw([32, 10]);
+    const [cx, cz] = gw([29, 10]);
     rotulos.push(cartel("Galpón nuevo · AX–BQ", COLOR_G, cx, ALTO_MURO + 2.4, cz, 2.2, true));
   }
 
