@@ -4288,7 +4288,8 @@ INF.splice(INF.findIndex(r=>r.id==="ordenes")+1,0,{id:"costos",cat:"Operación",
    La página pública es ecommerceportal/seguimiento.html?t=<token> (sin login, solo esa ficha, sin importes). */
 const SEG_URL="https://fabriziovischi10-a11y.github.io/ecommerceportal/seguimiento.html?t=";
 const SEG_DB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/seguimiento_idx/";
-const segMsg=(e,s)=>"Hola"+(e.tipo==="sucursal"?"":" "+e.dest)+"! Podés seguir tu pedido de Portal (orden "+nro(s)+") acá: "+SEG_URL+e.t;
+const segCod=e=>e&&e.c?"PT-"+e.c.slice(0,4)+"-"+e.c.slice(4):"";
+const segMsg=(e,s)=>"Hola"+(e.tipo==="sucursal"?"":" "+e.dest)+"! Podés seguir tu pedido de Portal (orden "+nro(s)+") acá: "+SEG_URL+e.t+(e.c?" · Código de tu pedido: "+segCod(e):"");
 async function segCopiar(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){prompt("Copiá el link:",t)}}
 function segModal(s){
   openForm({title:"Links de seguimiento · N° "+nro(s),color:"c-log",wide:true,noSave:true,fields:[{k:"m",type:"html",cls:"cmsg"}],
@@ -4299,7 +4300,7 @@ function segModal(s){
       L.sort((a,b)=>String(a.dest).localeCompare(String(b.dest)));
       box.innerHTML='<p class="s" style="margin:0 0 10px">Cada cliente ve solo su pedido: en qué paso está, el camión en el mapa mientras está en viaje y la entrega. Sin importes. El link dura unos 10 días.</p>'
         +'<div style="display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto">'
-        +L.map((e,i)=>'<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line,#e3e8f2);border-radius:10px;padding:8px 10px"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.dest)+'</b><small class="s">'+(e.tipo==="sucursal"?"Sucursal":"Cliente")+'</small></span>'
+        +L.map((e,i)=>'<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line,#e3e8f2);border-radius:10px;padding:8px 10px"><span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.dest)+'</b><small class="s">'+(e.tipo==="sucursal"?"Sucursal":"Cliente")+(e.c?' · código <b class="mono">'+segCod(e)+'</b>':"")+'</small></span>'
           +'<a class="btn sm green" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(segMsg(e,s))+'">WhatsApp</a>'
           +'<button type="button" class="btn sm" data-seg="'+i+'">Copiar</button>'
           +'<a class="btn sm" target="_blank" rel="noopener" href="'+SEG_URL+e.t+'">Ver</a></div>').join("")+'</div>'
