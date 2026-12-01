@@ -650,7 +650,9 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
       r.mods.forEach((m, mi) => caras.forEach((d0, k) => {
         (TIPOS[m.t] || []).forEach(([h, tipoN]) => {
           if (h === 0) return;   // pallet en el piso: no lleva larguero
-          [d0, d0 + D].forEach((d) => vigas.push({ a: P(ini[mi], d), b: P(ini[mi] + m.w, d), h }));
+          // PUENTES (túneles TAX en las filas y TV en el muro de portones): el larguero más bajo es el dintel del paso, en amarillo como en los depósitos
+          const dintel = m.t.charAt(0) === "T" && h === Math.min(...TIPOS[m.t].map((x) => x[0]));
+          [d0, d0 + D].forEach((d) => vigas.push({ a: P(ini[mi], d), b: P(ini[mi] + m.w, d), h, dintel }));
           if (tipoN === "E") placas.push({ c: P(ini[mi] + m.w / 2, d0 + D / 2), w: m.w, h, ang: a });
         });
       }));
@@ -662,12 +664,15 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
     const altoP = PORTICO * MT;
     const mPost = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, altoP, 0.035), new THREE.MeshLambertMaterial({ color: 0x2C3A44 }), postes.length);
     postes.forEach((p, i) => { const [x, z] = gw(p); m4.makeTranslation(x, altoP / 2, z); mPost.setMatrixAt(i, m4); });
-    const mViga = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.035, 0.03), new THREE.MeshLambertMaterial({ color: COLOR_G }), vigas.length);
+    const mViga = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.035, 0.03), new THREE.MeshLambertMaterial({ color: 0xFFFFFF }), vigas.length);
+    const cViga = new THREE.Color(COLOR_G), cDintel = new THREE.Color(AMARILLO);
     vigas.forEach((v, i) => {
       const [ax, az] = gw(v.a), [bx, bz] = gw(v.b), len = Math.hypot(bx - ax, bz - az);
       q.setFromAxisAngle(eje, -Math.atan2(bz - az, bx - ax));
-      m4.compose(pos.set((ax + bx) / 2, v.h * MT, (az + bz) / 2), q, esc.set(len, 1, 1)); mViga.setMatrixAt(i, m4);
+      m4.compose(pos.set((ax + bx) / 2, v.h * MT, (az + bz) / 2), q, esc.set(len, v.dintel ? 2.6 : 1, v.dintel ? 1.6 : 1)); mViga.setMatrixAt(i, m4);
+      mViga.setColorAt(i, v.dintel ? cDintel : cViga);
     });
+    if (mViga.instanceColor) mViga.instanceColor.needsUpdate = true;
     const mPlaca = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.012, 1), new THREE.MeshLambertMaterial({ color: 0xC9B48A }), Math.max(1, placas.length));
     placas.forEach((p, i) => {
       const [x, z] = gw(p.c), [x2, z2] = gw([p.c[0] + Math.cos(p.ang), p.c[1] + Math.sin(p.ang)]);
