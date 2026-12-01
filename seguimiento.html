@@ -318,7 +318,7 @@ function render(f){
   const fd=f.fecha?new Date(f.fecha+"T12:00").toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}):"";
   const enCamino=viaje&&!E&&!P.volvio;
   const verMapa=enCamino&&camion;
-  const mapaHTML=enCamino?'<div class="card"><h2>Dónde está el camión</h2>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión de Portal"></div><div class="meta" style="margin-top:8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>'+(camion.celu?'<span class="vivo">En vivo</span> · ':"Posición del GPS ")+esc(cuando(camion.at))+'</span></div>':'<div class="aviso">La ubicación del camión no está disponible en este momento. Va a aparecer acá apenas el chofer comparta su posición.</div>')+'</div>':"";
+  const mapaHTML=enCamino?'<div class="card"><h2>Dónde está el camión</h2>'+(verMapa?'<div id="mapa" role="img" aria-label="Ubicación del camión de Portal"></div><div class="meta" style="margin-top:8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>'+(camion.lojack||camion.celu?'<span class="vivo">GPS del camión</span> · ':"Posición del GPS ")+esc(cuando(camion.at))+'</span></div>':'<div class="aviso">La ubicación del camión no está disponible en este momento. Va a aparecer acá apenas el GPS del camión informe la posición.</div>')+'</div>':"";
   // aviso cuando cambia la etapa (no la primera vez que se abre la página)
   const etAhora=entregado?"entregado":malo?"malo":enCamino?"camino":prep?"prep":"antes";
   if(ETAPA_ANT&&ETAPA_ANT!==etAhora){
