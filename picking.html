@@ -376,7 +376,9 @@ function confirmar(titulo,texto,boton,fn,peligro){const m=modal(titulo,'<p>'+tex
 /* ---------- pasillos y líneas ---------- */
 const listaPasillos=()=>Object.keys(ST.pasillos).map(id=>Object.assign({id},ST.pasillos[id])).sort((a,b)=>(a.orden||0)-(b.orden||0));
 const pasDe=id=>id==="sinpasillo"?SINP:id==="control"?CTLP:Object.assign({id},ST.pasillos[id]||{nombre:id});
-const activas=pp=>Object.keys((pp&&pp.lineas)||{}).filter(k=>!pp.lineas[k].quitada).map(k=>Object.assign({k},pp.lineas[k]));
+/* 2026-12-01: si el renglón llegó sin código de barras (producto que todavía no estaba en el catálogo), se usa el del catálogo actual */
+const conEan=l=>{if(!l.ean&&ST.cat){const it=ST.cat[l.c]||ST.cat[String(l.c==null?"":l.c).trim()];if(it&&it[0])l.ean=String(it[0])}return l};
+const activas=pp=>Object.keys((pp&&pp.lineas)||{}).filter(k=>!pp.lineas[k].quitada).map(k=>conEan(Object.assign({k},pp.lineas[k])));
 /* estado efectivo de una línea */
 function est(l){if(l.quitada)return"quitada";
   if(l.tomado==null&&l.estado!=="faltante")return"pendiente";
@@ -1184,12 +1186,13 @@ function sWms(){
   const L=Object.entries(w.nuevos||{}).map(([k,x])=>Object.assign({k},x)).sort((a,b)=>String(b.desde||"").localeCompare(String(a.desde||""))||String(a.d||"").localeCompare(String(b.d||"")));
   const pasAct=x=>{const it=(ST.cat||{})[x.k];if(!it)return x.pasillo||"sinpasillo";for(const p of P)if(p.codigos&&p.codigos[x.k])return p.id;return pasilloDeCat(it[2],it[3])||"sinpasillo"};
   const sinP=L.filter(x=>pasAct(x)==="sinpasillo").length;
-  let h='<div class="card"><h3>Sincronización con el WMS</h3><p class="small muted" style="margin-top:0">Cada 10 minutos la PC compara el stock del WMS con el catálogo de Picking. Si aparece un producto nuevo lo agrega solo: los celulares de Picking y Control lo reciben al momento y el TMS lo usa en el próximo Excel. El WMS no trae código de barras: esos productos se validan escribiendo el código interno.</p>'
+  let h='<div class="card"><h3>Sincronización con el WMS</h3><p class="small muted" style="margin-top:0">Cada 10 minutos la PC compara el stock del WMS con el catálogo de Picking. Si aparece un producto nuevo lo agrega solo: los celulares de Picking y Control lo reciben al momento y el TMS lo usa en el próximo Excel. Además, cada vez que se corre en la gestión «Informes de Productos → Existencias → Ejecutar», la PC toma ese Excel y actualiza los <b>códigos de barras</b> y las categorías.</p>'
     +'<div class="small">Último chequeo: <b>'+esc(fHora(ch.at)||"—")+'</b>'+(ch.wms?' · '+fN(ch.wms)+' productos en el WMS':"")+' · Catálogo en este celular: <b>'+fN(Object.keys(ST.cat||{}).length)+'</b> productos</div>'
+    +(w.gestion?'<div class="small" style="margin-top:4px">Excel de la gestión: <b>'+esc(fHora(w.gestion.archivo))+'</b> (leído '+esc(fHora(w.gestion.importado))+')'+(w.gestion.conEan?' · '+pl(w.gestion.conEan,"código de barras nuevo","códigos de barras nuevos"):"")+'</div>':"")
     +'<button class="btn btn-sm btn-primary" style="margin-top:8px" data-a="wms-ahora">🔄 Actualizar ahora</button></div>';
   h+='<div class="card" style="margin-top:10px"><h3>Productos nuevos del WMS ('+L.length+')</h3>'+(L.length
     ?'<p class="small muted" style="margin-top:0">El pasillo se deduce por la descripción (productos parecidos del catálogo). Si está mal, cambialo acá: vale para los próximos Excel del TMS.'+(sinP?' <b style="color:var(--amber)">'+pl(sinP,"producto sin pasillo","productos sin pasillo")+'.</b>':"")+'</p>'
-      +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
+      +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+(((ST.cat||{})[x.k]||[])[0]?'<span style="color:var(--green,#22c55e)">✓ cód. barras '+esc(ST.cat[x.k][0])+'</span> · ':'<span style="color:var(--amber)">sin cód. barras</span> · ')+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
         +'<select data-a2="wms-pas" data-k="'+esc(x.k)+'" aria-label="Pasillo de '+esc(x.d||x.k)+'" style="width:140px;min-height:38px;flex:none'+(pa==="sinpasillo"?";border-color:var(--amber)":"")+'"><option value=""'+(pa==="sinpasillo"?" selected":"")+'>Sin pasillo</option>'+P.map(p=>'<option value="'+esc(p.id)+'"'+(pa===p.id?" selected":"")+'>'+esc(p.nombre)+'</option>').join("")+'</select></div>'}).join("")
     :'<p class="small muted">Todavía no apareció ningún producto nuevo.</p>')+'</div>';
   return h}
