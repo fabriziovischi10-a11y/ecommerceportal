@@ -455,9 +455,14 @@ function tic(){const now=ahoraMs();
 
 /* ---------- catálogo (cacheado en el teléfono por versión) ---------- */
 function indexarCatalogo(){const ix={};Object.keys(ST.cat||{}).forEach(c=>{const it=ST.cat[c];const e=normCod(it&&it[0]);if(e)ix[e]=c});ST.eanIdx=ix}
-async function cargarCatalogo(){const c=LS.get("pk-cat",null);if(c&&c.items){ST.cat=c.items;indexarCatalogo()}
+async function cargarCatalogo(){const c=LS.get("pk-cat",null);if(c&&c.items){ST.cat=c.items;ST.catV=c.v;indexarCatalogo()}
   try{const v=(await R("catalogo/v").once("value")).val();if(c&&c.v===v&&c.items)return;
-    const x=(await R("catalogo").once("value")).val()||{};ST.cat=x.items||{};indexarCatalogo();LS.set("pk-cat",{v:x.v,items:ST.cat})}catch(e){console.warn("catálogo",e)}}
+    const x=(await R("catalogo").once("value")).val()||{};ST.cat=x.items||{};ST.catV=x.v;indexarCatalogo();LS.set("pk-cat",{v:x.v,items:ST.cat})}catch(e){console.warn("catálogo",e)}}
+/* 2026-12-01 · PRODUCTOS NUEVOS DEL WMS: cada 10 min la PC (catalogo-wms.js) agrega al catálogo los códigos que están en el WMS y no acá,
+   y cambia catalogo/v. Todos los celulares (Picking y Control) lo escuchan y recargan el catálogo solos. Registro en picking/catalogo_wms. */
+let CAT_RECARGANDO=false;
+function vigilarCatalogo(){R("catalogo/v").on("value",async sn=>{const v=sn.val();if(v==null||v===ST.catV||CAT_RECARGANDO)return;
+  CAT_RECARGANDO=true;try{await cargarCatalogo();if(ST.vista==="super"||ST.vista==="picking"||ST.vista==="control")render()}finally{CAT_RECARGANDO=false}})}
 async function cargarUbicaciones(){try{const x=(await R("ubicaciones").once("value")).val()||{};ST.ubic=x.items||{};ST.ubicFecha=x.fecha||"";LS.set("pk-ubi",ST.ubic);if(ST.vista==="picking")render()}catch(e){}}
 
 /* ---------- pantalla que no se apague ---------- */
@@ -1076,10 +1081,10 @@ function supTarjeta(){const n=supPendientes().length;
 function supParaAprobar(){const L=supPendientes();if(!L.length)return'<div class="card sup-ok">✓ No hay nada para aprobar.</div>';
   return'<div class="card sup-pend"><h3 style="margin:0 0 8px">⛔ Para aprobar · '+L.length+'</h3>'+L.map(x=>{const s=CTL_ETAPAS.find(e=>ctlSobPend(x,e).length),cs=(x.control||{})[s]||{},P=ctlSobPend(x,s);
     return'<div class="sup-it"><div><b>'+esc(pedTit(x))+'</b><div class="small muted">Controla '+esc(cs.controlador||"—")+' · '+pl(P.length,"sobrante","sobrantes")+': '+esc(P.slice(0,3).map(o=>fN(o.u)+" u "+o.d).join(" · "))+(P.length>3?"…":"")+'</div></div><button class="btn btn-sm" style="border-color:var(--rose);color:var(--rose)" data-a="ctl-sob-ok" data-id="'+esc(x.id)+'">Revisar y aprobar</button></div>'}).join("")+'</div>'}
-function vSuper(){const T=[["pedidos","Pedidos"],["controles","Controles"],["tiempos","Tiempos"],["faltantes","Faltantes"],["integrantes","Integrantes"],["categorias","Categorías"],["ajustes","Ajustes"]];
+function vSuper(){const T=[["pedidos","Pedidos"],["controles","Controles"],["tiempos","Tiempos"],["faltantes","Faltantes"],["integrantes","Integrantes"],["categorias","Categorías"],["wms","Productos nuevos"],["ajustes","Ajustes"]];
   let h='<div class="fila entre"><h1>Supervisión</h1><div class="fila" style="gap:6px">'+(ST.supNombre?'<span class="small muted" style="align-self:center">'+esc(ST.supNombre)+'</span>':"")+'<button class="btn btn-sm" data-a="salir-super">Salir</button></div></div>'
     +supParaAprobar()+'<div class="tabs">'+T.map(t=>'<button class="tab'+(ST.superTab===t[0]?" on":"")+'" data-a="stab" data-v="'+t[0]+'">'+t[1]+'</button>').join("")+'</div>';
-  return h+({pedidos:sPedidos,controles:sControles,tiempos:sTiempos,faltantes:sFaltantes,integrantes:sIntegrantes,categorias:sCategorias,ajustes:sAjustes}[ST.superTab]||sPedidos)()}
+  return h+({pedidos:sPedidos,controles:sControles,tiempos:sTiempos,faltantes:sFaltantes,integrantes:sIntegrantes,categorias:sCategorias,wms:sWms,ajustes:sAjustes}[ST.superTab]||sPedidos)()}
 const pasillosDePed=x=>Object.keys(x.pasillos||{}).filter(p=>activas(x.pasillos[p]).length).sort((a,b)=>(pasDe(a).orden||0)-(pasDe(b).orden||0));
 const pedListo=x=>{const P=pasillosDePed(x);return P.length&&P.every(p=>x.pasillos[p].estado==="listo")};
 function sPedidos(){const L=Object.values(ST.pedidos).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||""))||pedOrd(b).localeCompare(pedOrd(a)));
@@ -1172,6 +1177,27 @@ function sCategorias(){const P=listaPasillos();
   h+='<div class="card"><h3>Categorías del catálogo sin pasillo</h3>'+(ks.length?'<p class="small muted" style="margin-top:0">Estos productos caerían en «Sin pasillo».</p>'+ks.map(k=>'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span class="small" style="min-width:0">'+esc(k)+' <span class="muted">('+sin[k]+')</span></span><select data-a2="cat-asig" data-k="'+esc(k)+'" style="width:130px;min-height:38px;flex:none"><option value="">Asignar…</option>'+P.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nombre)+'</option>').join("")+'</select></div>').join(""):'<p class="small muted">Todas las categorías del catálogo tienen pasillo.</p>')
     +'<label>Agregar categoría a mano («Categoría» o «Categoría>Subcategoría»)</label><div class="fila" style="flex-wrap:nowrap"><input id="cat-nueva" placeholder="Ej: Alimentos>Almacén"><select id="cat-nueva-p" style="width:130px;flex:none">'+P.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nombre)+'</option>').join("")+'</select></div><button class="btn btn-sm" style="margin-top:8px" data-a="cat-add">Agregar</button></div>';
   return h}
+function sWms(){
+  if(!ST.wmsSub){ST.wmsSub=true;R("catalogo_wms").on("value",sn=>{ST.wms=sn.val()||{};if(ST.vista==="super"&&ST.superTab==="wms")render()},()=>{ST.wms={};ST.wmsSub=false})}
+  const w=ST.wms;if(!w)return'<div class="vacio">Cargando…</div>';
+  const ch=w.chequeo||{},P=listaPasillos().filter(p=>!p.fusionadoEn);
+  const L=Object.entries(w.nuevos||{}).map(([k,x])=>Object.assign({k},x)).sort((a,b)=>String(b.desde||"").localeCompare(String(a.desde||""))||String(a.d||"").localeCompare(String(b.d||"")));
+  const pasAct=x=>{const it=(ST.cat||{})[x.k];if(!it)return x.pasillo||"sinpasillo";for(const p of P)if(p.codigos&&p.codigos[x.k])return p.id;return pasilloDeCat(it[2],it[3])||"sinpasillo"};
+  const sinP=L.filter(x=>pasAct(x)==="sinpasillo").length;
+  let h='<div class="card"><h3>Sincronización con el WMS</h3><p class="small muted" style="margin-top:0">Cada 10 minutos la PC compara el stock del WMS con el catálogo de Picking. Si aparece un producto nuevo lo agrega solo: los celulares de Picking y Control lo reciben al momento y el TMS lo usa en el próximo Excel. El WMS no trae código de barras: esos productos se validan escribiendo el código interno.</p>'
+    +'<div class="small">Último chequeo: <b>'+esc(fHora(ch.at)||"—")+'</b>'+(ch.wms?' · '+fN(ch.wms)+' productos en el WMS':"")+' · Catálogo en este celular: <b>'+fN(Object.keys(ST.cat||{}).length)+'</b> productos</div>'
+    +'<button class="btn btn-sm btn-primary" style="margin-top:8px" data-a="wms-ahora">🔄 Actualizar ahora</button></div>';
+  h+='<div class="card" style="margin-top:10px"><h3>Productos nuevos del WMS ('+L.length+')</h3>'+(L.length
+    ?'<p class="small muted" style="margin-top:0">El pasillo se deduce por la descripción (productos parecidos del catálogo). Si está mal, cambialo acá: vale para los próximos Excel del TMS.'+(sinP?' <b style="color:var(--amber)">'+pl(sinP,"producto sin pasillo","productos sin pasillo")+'.</b>':"")+'</p>'
+      +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
+        +'<select data-a2="wms-pas" data-k="'+esc(x.k)+'" aria-label="Pasillo de '+esc(x.d||x.k)+'" style="width:140px;min-height:38px;flex:none'+(pa==="sinpasillo"?";border-color:var(--amber)":"")+'"><option value=""'+(pa==="sinpasillo"?" selected":"")+'>Sin pasillo</option>'+P.map(p=>'<option value="'+esc(p.id)+'"'+(pa===p.id?" selected":"")+'>'+esc(p.nombre)+'</option>').join("")+'</select></div>'}).join("")
+    :'<p class="small muted">Todavía no apareció ningún producto nuevo.</p>')+'</div>';
+  return h}
+async function wmsPasillo(k,p){const ps=p?pasDe(p):null,[a,b]=String(((ps&&ps.cats)||[])[0]||"").split(">");
+  const upd={["catalogo/items/"+k+"/2"]:a||"",["catalogo/items/"+k+"/3"]:b||"",["catalogo/v"]:Date.now(),["catalogo_wms/nuevos/"+k+"/pasillo"]:p||"sinpasillo",["catalogo_wms/nuevos/"+k+"/cambiadoPor"]:ST.supNombre||"",["catalogo_wms/nuevos/"+k+"/cambiadoAt"]:new Date().toISOString()};
+  listaPasillos().forEach(q=>{if(q.codigos&&q.codigos[k]&&q.id!==p)upd["pasillos/"+q.id+"/codigos/"+k]=null});
+  if(ps&&!(ps.cats||[]).length)upd["pasillos/"+p+"/codigos/"+k]=true;   // pasillo sin categorías (Cuartito): va por su lista de códigos
+  await db.ref("picking").update(upd)}
 function sAjustes(){return'<div class="card"><h3>PIN de supervisión</h3><p class="small muted" style="margin-top:0">Es solo para que los chicos no entren por error: no es una contraseña segura (cualquiera con conocimientos lo puede ver).</p><div class="fila" style="flex-wrap:nowrap"><input id="pin-n" inputmode="numeric" placeholder="PIN nuevo"><button class="btn btn-primary" data-a="pin-set">Guardar</button></div></div>'
   +'<div class="card" style="margin-top:10px"><h3>Datos</h3><p class="small muted" style="margin:0">Ubicaciones del WMS: '+esc(ST.ubicFecha||"—")+' · Catálogo: '+fN(Object.keys(ST.cat||{}).length)+' productos.</p><button class="btn btn-sm" style="margin-top:8px" data-a="recargar-cat">Volver a bajar el catálogo</button></div>'}
 /* ---------- Tiempos: rendimiento por integrante y por pedido (pedidos activos + archivados) ---------- */
@@ -1492,10 +1518,11 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     case"ctl-int-ed":{const i=ctlInts()[id];if(!i)return;const m=modal("Editar controlador",'<input id="ie-n" value="'+esc(i.nombre)+'"><div class="m-acc"><button class="btn" data-a="m-cerrar">Cancelar</button><button class="btn btn-primary" id="ie-ok">Guardar</button></div>');
       m.querySelector("#ie-ok").onclick=async()=>{const n=m.querySelector("#ie-n").value.trim();if(!n)return;await R("control/integrantes/"+id).update({nombre:n});cerrarModal();toast("Guardado")};break}
     case"ctl-int-del":{const i=ctlInts()[id];if(!i)return;confirmar("Quitar controlador","¿Quitar a <b>"+esc(i.nombre)+"</b> de Control? Lo que ya controló queda registrado.","Quitar",()=>R("control/integrantes/"+id).remove(),true);break}
+    case"wms-ahora":LS.del("pk-cat");ST.cat=null;render();await cargarCatalogo();try{ST.wms=(await R("catalogo_wms").once("value")).val()||{}}catch(e){}toast("Catálogo actualizado · "+fN(Object.keys(ST.cat||{}).length)+" productos");render();break;
     case"recargar-cat":LS.del("pk-cat");ST.cat=null;await cargarCatalogo();toast("Catálogo actualizado");render();break}
   }catch(err){console.error(err);toast("Error: "+(err.message||err),"err")}});
 document.addEventListener("change",async e=>{const s=e.target;
-  if(/^tz-/.test(s.dataset.a2||"")){ST.tz[s.dataset.a2.slice(3)]=s.value;render();return}if(s.dataset.a2==="cat-asig"&&s.value){const k=s.dataset.k;await agregarCats(s.value,[k]);toast("«"+k+"» → "+pasDe(s.value).nombre)}});
+  if(/^tz-/.test(s.dataset.a2||"")){ST.tz[s.dataset.a2.slice(3)]=s.value;render();return}if(s.dataset.a2==="wms-pas"){const k=s.dataset.k;try{await wmsPasillo(k,s.value);toast("Pasillo: "+(s.value?pasDe(s.value).nombre:"Sin pasillo"))}catch(e){toast("No se pudo guardar","err")}return}if(s.dataset.a2==="cat-asig"&&s.value){const k=s.dataset.k;await agregarCats(s.value,[k]);toast("«"+k+"» → "+pasDe(s.value).nombre)}});
 document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const t=e.target;
   if(t.id==="scan"){e.preventDefault();const v=t.value;t.value="";procesarCodigo(v);return}
   if(t.dataset&&t.dataset.enter){e.preventDefault();const b=document.querySelector('[data-a="'+t.dataset.enter+'"][data-p="'+t.dataset.p+'"]');if(b)b.click()}
@@ -1590,7 +1617,7 @@ R("config").on("value",s=>{ST.config=s.val()||{}});
 db.ref(".info/serverTimeOffset").on("value",s=>{OFF=Number(s.val())||0});
 setInterval(tic,1000);
 if(ST.yo)despierto(true);
-cargarCatalogo();cargarUbicaciones();setInterval(cargarUbicaciones,10*60e3);
+cargarCatalogo().then(vigilarCatalogo);cargarUbicaciones();setInterval(cargarUbicaciones,10*60e3);
 </script>
 <!-- Botón para volver al Escritorio Portal -->
 <a id="btn-escritorio" href="https://fabriziovischi10-a11y.github.io/ecommerceportal/escritorio.html" title="Volver al Escritorio" aria-label="Volver al Escritorio">
