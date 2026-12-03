@@ -3985,6 +3985,36 @@ INF.splice(INF.findIndex(r=>r.id==="deposito")+1,0,{id:"tiempos",cat:"Depósito"
     const rows=Object.keys(by).map(k=>{const a=by[k].map(fm);return{k,n:a.length,avg:avg(a),min:Math.min(...a),max:Math.max(...a),pz:sum(by[k],pausaS),tot:Math.round(a.reduce((t,x)=>t+x,0)/6)/10}}).sort((a,b)=>a.avg-b.avg);
     const w=ctl?"control":"carga";
     return{kpis:kp,cols:[[{equipo:"Equipo",cargador:"Cargador",controlador:"Controlador",porton:"Portón",camion:"Camión"}[mode],"k","t"],[ctl?"Controles":"Cargas","n","n"],["Promedio (min)","avg","n"],["Más rápida (min)","min","n"],["Más lenta (min)","max","n"],["En pausa (min)","pz","n"],[ctl?"Horas controlando":"Horas cargando","tot","d1"]],rows,chart:{lab:"k",val:"avg",t:"Minutos promedio por "+w+" (menos es mejor)"}}}});
+/* ---- controladores: puntaje justo y duplas (2026-12-03) ----
+   Cada orden pesa sus PUNTOS DE CARGA (Grande/Mediano/Chico por reparto, config/puntoscarga): una carga grande «vale» más.
+   Controladores de la orden = el controlador asignado + los controladores tildados en el equipo (2 o más = dupla).
+   Ritmo: cada control se compara con lo que se espera para sus puntos, solo contra solos y dupla contra duplas
+   (minutos por punto promedio de cada grupo). 100 = promedio; 120 = 20 % más rápido.
+   Puntaje = puntos acreditados × ritmo ÷ 100 (en dupla cada uno se acredita la mitad de los puntos):
+   suma por controlar más carga y por hacerlo más rápido. */
+const CTL_POCOS=3;
+function ctlsDe(s){const out=[];[s.controladorId].concat((s.equipoIds||[]).filter(p=>(get("personal",p)||{}).rol==="Controlador")).forEach(p=>{if(p&&!out.includes(p))out.push(p)});return out}
+function ctlJustoBase(S0){const c=pcCfg(),X=S0.map(s=>{const m=ctrlMin(s);if(m==null)return null;const cs=ctlsDe(s);if(!cs.length)return null;return{s,m,cs,p:pcPts(s,c).p}}).filter(Boolean);
+  const V=X.filter(x=>x.p>0),gr=a=>{const p=sum(a,x=>x.p);return p?sum(a,x=>x.m)/p:null},g1=gr(V.filter(x=>x.cs.length===1)),g2=gr(V.filter(x=>x.cs.length>1));
+  V.forEach(x=>x.esp=x.p*((x.cs.length>1?g2:g1)||0));return{X,V,sinP:X.length-V.length,g1,g2}}
+const ritmoDe=(esp,real)=>esp&&real?Math.round(100*esp/real):null;
+const d1=v=>v!=null?Math.round(v*10)/10:null;
+function ctlJustoRows(B){const by={};B.V.forEach(x=>x.cs.forEach(id=>{const r=by[id]=by[id]||{id,n:0,solo:0,dup:0,p:0,m:0,esp:0,ps:0,ms:0,es:0};r.n++;r.m+=x.m;r.esp+=x.esp;r.p+=x.p/x.cs.length;
+    if(x.cs.length>1)r.dup++;else{r.solo++;r.ps+=x.p;r.ms+=x.m;r.es+=x.esp}}));
+  return Object.values(by).map(r=>{const rt=ritmoDe(r.esp,r.m);return{id:r.id,k:(persT(r.id)||"(eliminado)")+(r.n<CTL_POCOS?" (pocos datos)":""),n:r.n,solo:r.solo,dup:r.dup,pts:d1(r.p),avg:Math.round(r.m/r.n),mps:r.ps?d1(r.ms/r.ps):null,rt,rts:ritmoDe(r.es,r.ms),pje:rt!=null?Math.round(r.p*rt/100):null}}).sort((a,b)=>(b.pje||0)-(a.pje||0))}
+{const inf=INF.find(r=>r.id==="tiempos");if(inf){const gi=inf.grp.findIndex(g=>g[0]==="controlador");
+  inf.grp.splice(gi+1,0,["ctljusto","Controladores · puntaje justo"],["duplas","Duplas de controladores"]);
+  const run0=inf.run;inf.run=function(F){const mode=F.grp;if(mode!=="ctljusto"&&mode!=="duplas")return run0.call(this,F);
+    const B=ctlJustoBase(salF(F)),D=B.V.filter(x=>x.cs.length>1),ind=ctlJustoRows(B),mp=v=>v!=null?d1(v).toLocaleString("es-AR")+" min por punto":"—";
+    const kp=[["Controles medidos",B.V.length],["Puntos controlados",fN(sum(B.V,x=>x.p))],["Solos: promedio",mp(B.g1)],["Duplas: promedio ("+D.length+")",mp(B.g2)]].concat(B.sinP?[["Sin puntos (no cuentan)",B.sinP]]:[]);
+    if(mode==="ctljusto")return{kpis:kp,cols:[["Controlador","k","t"],["Controles","n","n"],["Solo","solo","n"],["En dupla","dup","n"],["Puntos acreditados","pts","d1"],["Promedio (min)","avg","d1"],["Min por punto (solo)","mps","d1"],["Ritmo solo","rts","d1"],["Ritmo total (100 = promedio)","rt","d1"],["Puntaje","pje","n"]],rows:ind,
+      chart:{lab:"k",val:"pje",t:"Puntaje justo: puntos controlados × ritmo (más es mejor)"}};
+    const by={};D.forEach(x=>{const k=x.cs.map(id=>persT(id)||"(eliminado)").sort().join(" + ");(by[k]=by[k]||{k,cs:x.cs,a:[]}).a.push(x)});
+    const rows=Object.values(by).map(d=>{const p=sum(d.a,x=>x.p),m=sum(d.a,x=>x.m),rt=ritmoDe(sum(d.a,x=>x.esp),m);
+      const solos=d.cs.map(id=>{const r=ind.find(z=>z.id===id);return(persT(id)||"?").split(" ")[0]+" "+(r&&r.rts!=null?r.rts:"—")}).join(" · ");
+      return{k:d.k+(d.a.length<CTL_POCOS?" (pocos datos)":""),n:d.a.length,pts:p,avg:Math.round(m/d.a.length),mpd:p?d1(m/p):null,vs:B.g1&&p?Math.round(100*B.g1*p/m):null,rt,pje:rt!=null?Math.round(p*rt/100):null,solos}}).sort((a,b)=>(b.pje||0)-(a.pje||0));
+    return{kpis:kp,cols:[["Dupla","k","t"],["Controles","n","n"],["Puntos","pts","n"],["Promedio (min)","avg","d1"],["Min por punto","mpd","d1"],["Ritmo vs. duplas (100 = promedio)","rt","d1"],["Ritmo vs. uno solo","vs","d1"],["Puntaje","pje","n"],["Ritmo de cada uno solo","solos","t"]],rows,
+      chart:{lab:"k",val:"pje",t:"Puntaje de cada dupla: puntos × ritmo (más es mejor)"}}}}}
 KPIS.splice(KPIS.findIndex(k=>k.id==="guias3")+1,0,{id:"tctrl",a:"Distribución",t:"Tiempo promedio de control",u:"min",dir:"down",meta:45,h:"Del inicio de la carga a «terminó la carga», sin las pausas, medido por controlador",calc(F){const m=salF(F).map(ctrlMin).filter(x=>x!=null);return m.length?m.reduce((t,x)=>t+x,0)/m.length:null}});
 KPIS.splice(KPIS.findIndex(k=>k.id==="guias3")+1,0,{id:"tcarga",a:"Distribución",t:"Tiempo promedio de carga",u:"min",dir:"down",meta:45,h:"De la emisión de la orden a «terminó la carga»",calc(F){const m=salF(F).map(cargaMin).filter(x=>x!=null);return m.length?m.reduce((t,x)=>t+x,0)/m.length:null}});
 {const kf0=kFmt;kFmt=(v,u)=>u==="min"?(v==null||!isFinite(v)?"—":fMin(Math.round(v))):kf0(v,u)}
