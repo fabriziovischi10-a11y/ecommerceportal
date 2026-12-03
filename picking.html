@@ -395,15 +395,22 @@ function pedidosDe(p){return Object.values(ST.pedidos).filter(x=>x.pasillos&&x.p
   .sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||pedOrd(a).localeCompare(pedOrd(b)))}
 /* ubicación sugerida y orden de recorrido (cara, posición, nivel; sin ubicación al final) */
 const ubiDe=c=>{const u=ST.ubic[c]||ST.ubic[keyDe(c)];return u&&u.length?u:null};
+/* Depósito físico de cualquier ubicación (2026-12-03): estanterías por letra de cara (A-J=15, K-AG=3, AH en adelante=1),
+   picking PAS/PICK = Dep. 3, playones: REBAL1501/TRASBASE15 = 15, REBAL01/TRASBASE01 = 1, REBAL02/REBALDEXT/TRASBASE03 = 3. */
+function depDe(u){u=String(u||"").toUpperCase().trim();const m=/^D\d*([A-Z]+)\d+N\d+$/.exec(u);
+  if(m){const f=m[1];return(f.length===1&&f<="J")?"15":(f.length===1||f<="AG")?"3":"1"}
+  if(/^(PAS|PICK)/.test(u))return"3";if(/^(REBAL1501|TRASBASE15)/.test(u))return"15";if(/^(REBAL01|TRASBASE01)$/.test(u))return"1";
+  if(/^(REBAL02|REBALDEXT|TRASBASE03)/.test(u))return"3";return""}
+const depTxt=u=>{const d=depDe(u);return d?" (Depósito "+d+")":""};
 function partesUbi(u){const m=/^D15([A-Z]+)(\d+)N(\d+)$/.exec(u||"");if(!m)return null;const f=m[1];
   const dep=(f.length===1&&f<="J")?"15":(f.length===1||f<="AG")?"3":"1";return{cara:f,pos:+m[2],niv:+m[3],dep}}
 function claveRec(l){const u=ubiDe(l.c);if(!u)return"9"+l.d;const p=partesUbi(u[0][0]);
   if(!p)return"6"+u[0][0];return(p.dep==="3"?"1":"4")+p.cara.length+p.cara.padStart(2," ")+String(p.pos).padStart(3,"0")+String(p.niv).padStart(2,"0")}
 function ubiHtml(l,grande){const u=ubiDe(l.c);if(!u)return'<div class="ubi"><span class="big" style="color:var(--muted-fg)">—</span><span class="tx">Sin ubicación en el WMS<br>buscalo en el pasillo</span></div>';
-  const p=partesUbi(u[0][0]),otras=u.slice(1).map(x=>esc(x[0])).join(", ");
-  return'<div class="ubi"><span class="big">'+(p?esc(p.cara)+'·'+p.pos+'·N'+p.niv:esc(u[0][0]))+'</span><span class="tx">'+(p?"Cara <b>"+esc(p.cara)+"</b> · posición <b>"+p.pos+"</b> · nivel <b>"+p.niv+"</b>"+(p.dep!=="3"?" · <b>Dep. "+p.dep+"</b>":""):"Zona "+esc(u[0][0]))
+  const p=partesUbi(u[0][0]),otras=u.slice(1).map(x=>{const q=partesUbi(x[0]);return esc(q?q.cara+"·"+q.pos+"·N"+q.niv:x[0])+esc(depTxt(x[0]))}).join(", ");
+  return'<div class="ubi"><span class="big">'+(p?esc(p.cara)+'·'+p.pos+'·N'+p.niv:esc(u[0][0]))+'</span><span class="tx">'+(p?"Cara <b>"+esc(p.cara)+"</b> · posición <b>"+p.pos+"</b> · nivel <b>"+p.niv+"</b>"+' <b>'+esc(depTxt(u[0][0]))+'</b>':"Zona "+esc(u[0][0])+' <b>'+esc(depTxt(u[0][0]))+'</b>')
     +'<br>'+fN(u[0][1])+' u en la posición'+(otras?' · también: '+otras:"")+'</span></div>'}
-function ubiCorta(l){const u=ubiDe(l.c);if(!u)return"sin ubicación";const p=partesUbi(u[0][0]);return p?p.cara+"·"+p.pos+"·N"+p.niv+(p.dep!=="3"?" (Dep. "+p.dep+")":""):u[0][0]}
+function ubiCorta(l){const u=ubiDe(l.c);if(!u)return"sin ubicación";const p=partesUbi(u[0][0]);return(p?p.cara+"·"+p.pos+"·N"+p.niv:u[0][0])+depTxt(u[0][0])}
 function equiTxt(q,equi){return ""; /* 2026-11-16: todo en unidades (pedido del usuario) */ q=Number(q)||0;equi=Number(equi)||1;if(equi<=1||q<equi)return equi>1?"bulto de "+equi+" u":"";
   const b=Math.floor(q/equi),r=q%equi;return fN(q)+" u = "+pl(b,"bulto","bultos")+" de "+equi+(r?" + "+fN(r)+" u":"")}
 
