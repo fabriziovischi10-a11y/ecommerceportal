@@ -41,6 +41,25 @@ label.chk{display:flex;gap:8px;align-items:center;color:var(--suave);font-weight
 .msg{margin:14px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;display:none}
 .msg.err{display:block;background:#4A1520;color:#FFD5D8}
 .msg.ok{display:block;background:#123D2A;color:#C8F5DA}
+#piso{margin-top:16px;background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:12px 14px}
+.pcab{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pcab h2{font:800 16px Montserrat,sans-serif;margin:0}
+.pcab .esp{flex:1}
+.tabs{display:flex;gap:6px}
+.tabs button{background:#0A1733;border:1px solid var(--borde);padding:8px 12px;font-size:14px}
+.tabs button small{color:var(--suave);font-weight:600;margin-left:4px}
+.tabs button.act{background:#2A4A8F;border-color:#4F7BD9}
+#todos{padding:9px 14px;font-size:14px}
+.plista{margin-top:10px;max-height:300px;overflow:auto;display:grid;gap:6px}
+.pfila{display:grid;grid-template-columns:92px 1fr 120px 96px;gap:10px;align-items:center;background:#0A1733;border:1px solid var(--borde);border-radius:10px;padding:8px 10px}
+.pfila b{font-size:17px}
+.pfila .pd{color:var(--texto);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfila .pd small{color:var(--suave)}
+.pfila .ph{color:var(--suave);font-size:12.5px}
+.pfila .ph.ok{color:var(--ok);font-weight:700}
+.pfila button{padding:7px 10px;font-size:13.5px}
+.pvacio{color:var(--suave);padding:14px;text-align:center}
+@media (max-width:640px){.pfila{grid-template-columns:80px 1fr 84px}.pfila .ph{display:none}}
 #vista{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px}
 .marco{background:#fff;border-radius:6px;box-shadow:0 10px 30px #0007;position:relative}
 .marco .quitar{position:absolute;top:-10px;right:-10px;width:28px;height:28px;border-radius:50%;padding:0;background:#33415E;font-size:16px;line-height:28px}
@@ -81,7 +100,7 @@ label.chk{display:flex;gap:8px;align-items:center;color:var(--suave);font-weight
 @page{size:150mm 100mm;margin:0}
 @media print{
   html,body{background:#fff}
-  header,.barra,.info,.msg,.marco .quitar,.vacio{display:none!important}
+  header,.barra,.info,.msg,.marco .quitar,.vacio,#piso{display:none!important}
   main{padding:0;max-width:none}
   #vista{display:block;margin:0}
   .marco{box-shadow:none;border-radius:0}
@@ -106,6 +125,15 @@ label.chk{display:flex;gap:8px;align-items:center;color:var(--suave);font-weight
   </div>
   <div class="info"><span id="estado">Conectando…</span><span>Podés poner varios pálets separados por espacio o coma.</span></div>
   <div id="msg" class="msg"></div>
+  <section id="piso">
+    <div class="pcab">
+      <h2>Pálets en piso</h2>
+      <div class="tabs"><button data-dep="15" class="act">Piso Dep. 15 <small>REBAL1501</small></button><button data-dep="1">Piso Dep. 1 <small>REBAL01</small></button></div>
+      <span class="esp"></span>
+      <button id="todos">Agregar los sin imprimir</button>
+    </div>
+    <div id="plista" class="plista"><div class="pvacio">Cargando…</div></div>
+  </section>
   <div id="vista"><div class="vacio">Escaneá o escribí un número de pálet para ver la etiqueta.</div></div>
 </main>
 <script>
@@ -127,12 +155,14 @@ function aviso(txt, tipo) { const m = $("msg"); m.className = "msg " + (tipo || 
 // Depósito físico según la ubicación: D15/D01 + letra de pasillo (A-J = 15, K-AG = 3, AH-AW = 1); playones por nombre
 function deposito(u) {
   u = String(u || "").toUpperCase();
+  if (u === "REBAL01") return "Piso Depósito 1";        // posiciones de piso donde se arman los pálets nuevos
+  if (u === "REBAL1501") return "Piso Depósito 15";
   const m = /^D\d\d([A-Z]+)\d/.exec(u);
   if (m) { const l = m[1], n = l.length === 1 ? l.charCodeAt(0) - 64 : 26 + l.charCodeAt(1) - 64;
-           return n <= 10 ? "15" : n <= 33 ? "3" : n <= 49 ? "1" : ""; }
-  if (/^(REBAL1501|TRASBASE15)/.test(u)) return "15";
-  if (/^(REBAL01|TRASBASE01)$/.test(u)) return "1";
-  if (/^(REBAL02|REBALDEXT|TRASBASE03|PAS01|PICK01)/.test(u)) return "3";
+           return n <= 10 ? "Depósito 15" : n <= 33 ? "Depósito 3" : n <= 49 ? "Depósito 1" : ""; }
+  if (/^TRASBASE15/.test(u)) return "Depósito 15";
+  if (/^TRASBASE01$/.test(u)) return "Depósito 1";
+  if (/^(REBAL02|REBALDEXT|TRASBASE03|PAS01|PICK01)/.test(u)) return "Depósito 3";
   return "";
 }
 function hoy() { const d = new Date(), z = x => String(x).padStart(2, "0"); return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear(); }
@@ -176,7 +206,7 @@ function etiquetaHtml(e, i) {
     '<div class="medio"><div class="izq"><div class="neg">Unidades</div><div class="neg v">' + esc(e.q) + '</div>' +
       '<div class="neg">Lote</div><div class="neg v">' + esc(e.lote || "") + '</div></div>' +
       '<div class="der"><svg class="pal" data-pal="' + esc(e.pal) + '"></svg><div class="nro">' + esc(e.pal) + '</div></div></div>' +
-    '<div class="fila3"><div><span class="tit">UBICACIÓN</span><span class="ubi">' + esc(e.ubic) + (dep ? '<small>(Depósito ' + dep + ')</small>' : '') + '</span></div>' +
+    '<div class="fila3"><div><span class="tit">UBICACIÓN</span><span class="ubi">' + esc(e.ubic) + (dep ? '<small>(' + dep + ')</small>' : '') + '</span></div>' +
       '<div><span class="tit">FECHA VENC</span><span class="venc">' + esc(e.venc || "") + '</span></div>' +
       '<div class="ean"><span class="tit">EAN13</span>' + (e.ean ? '<svg data-ean="' + esc(e.ean) + '"></svg><span class="num">' + esc(e.ean) + '</span>' : '<span class="sin">SIN EAN13 CARGADO</span>') + '</div></div>' +
     '</div></div>';
@@ -211,7 +241,55 @@ async function buscar() {
   } catch (e) { aviso(e.message, "err"); }
 }
 function imprimir() { if (!ETQ.length) return; window.print(); }
-window.addEventListener("afterprint", () => { if ($("auto").checked) { ETQ = []; dibujar(); } $("nro").focus(); });
+window.addEventListener("afterprint", () => {
+  // se anotan como impresas en este equipo (para la lista de pálets en piso)
+  const ya = impresas(); ETQ.forEach(e => { ya[e.pal] = Date.now(); });
+  try { localStorage.setItem("et-impresas", JSON.stringify(ya)); } catch (e) {}
+  pintarPiso();
+  if ($("auto").checked) { ETQ = []; dibujar(); } $("nro").focus();
+});
+
+/* ---------- Pálets en piso (REBAL1501 = piso Dep. 15, REBAL01 = piso Dep. 1): ahí quedan los pálets nuevos ----------
+   Lo publica la PC cada 10 min en wms_piso/<dep>/p<paleta> = {u, s (desde cuándo está en el piso), i:[{c,n,q}]} */
+let PISO = { "15": {}, "1": {} }, DEP = "15";
+try { DEP = localStorage.getItem("et-dep") === "1" ? "1" : "15"; } catch (e) {}
+function impresas() { try { return JSON.parse(localStorage.getItem("et-impresas") || "{}"); } catch (e) { return {}; } }
+async function cargarPiso() {
+  try {
+    const [a, b] = await Promise.all([leer("wms_piso/15"), leer("wms_piso/1")]);
+    PISO = { "15": a || {}, "1": b || {} };
+    pintarPiso();
+  } catch (e) { $("plista").innerHTML = '<div class="pvacio">' + esc(e.message) + '</div>'; }
+}
+function cuando(s) {
+  const d = new Date(s); if (isNaN(d)) return "";
+  const min = Math.round((Date.now() - d) / 60000), z = x => String(x).padStart(2, "0");
+  if (min < 60) return "hace " + Math.max(min, 1) + " min";
+  if (min < 24 * 60) return "hace " + Math.round(min / 60) + " h";
+  return z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function listaPiso() {
+  return Object.entries(PISO[DEP] || {}).map(([k, v]) => ({ pal: k.replace(/^p/, ""), s: v.s || "", i: v.i || [] }))
+    .sort((x, y) => (y.s > x.s ? 1 : y.s < x.s ? -1 : 0) || (+y.pal - +x.pal));
+}
+function pintarPiso() {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("act", b.dataset.dep === DEP));
+  const ya = impresas(), L = listaPiso();
+  $("plista").innerHTML = L.length ? L.map(p => {
+    const i0 = p.i[0] || {}, mas = p.i.length > 1 ? ' <small>+ ' + (p.i.length - 1) + ' producto' + (p.i.length > 2 ? 's' : '') + '</small>' : '';
+    return '<div class="pfila"><b>' + esc(p.pal) + '</b><div class="pd">' + esc(i0.n || "") + ' <small>· ' + esc(i0.q == null ? "" : i0.q) + ' u.</small>' + mas + '</div>' +
+      '<span class="ph' + (ya[p.pal] ? ' ok' : '') + '">' + (ya[p.pal] ? 'Impresa' : 'En piso ' + esc(cuando(p.s))) + '</span>' +
+      '<button data-pal="' + esc(p.pal) + '">Agregar</button></div>';
+  }).join("") : '<div class="pvacio">No hay pálets en el piso de este depósito.</div>';
+}
+document.querySelector(".tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; DEP = b.dataset.dep; try { localStorage.setItem("et-dep", DEP); } catch (x) {} pintarPiso(); });
+$("plista").addEventListener("click", async e => { const b = e.target.closest("button[data-pal]"); if (!b) return; b.disabled = true;
+  try { await agregar(b.dataset.pal); } catch (x) { aviso(x.message, "err"); } b.disabled = false; });
+$("todos").onclick = async () => {
+  const ya = impresas(), enPantalla = new Set(ETQ.map(e => e.pal)), L = listaPiso().filter(p => !ya[p.pal] && !enPantalla.has(p.pal));
+  if (!L.length) { aviso("No quedan pálets sin imprimir en el piso de este depósito.", "ok"); return; }
+  try { await agregar(L.map(p => p.pal).join(" ")); } catch (x) { aviso(x.message, "err"); }
+};
 
 $("nro").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); buscar(); } });
 $("buscar").onclick = buscar;
@@ -228,6 +306,7 @@ async function estado() {
 (async () => {
   try { if (window.PortalAcceso && PortalAcceso.listo) await PortalAcceso.listo; } catch (e) {}
   estado(); setInterval(estado, 120000);
+  pintarPiso(); cargarPiso(); setInterval(cargarPiso, 120000);
   $("nro").focus();
   const q = new URLSearchParams(location.search).get("p"); if (q) agregar(q).catch(e => aviso(e.message, "err"));
 })();
