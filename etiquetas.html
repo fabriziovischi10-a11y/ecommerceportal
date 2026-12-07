@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/intro-portal.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B1B3D">
+<title>Etiquetas de pálet · Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="etiquetas" data-conecta="logistica"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<!--
+  Etiquetas de pálet (2026-12-07). Reemplaza la etiqueta 10x15 monoproducto de Omarion con el formato de Portal:
+  letras en negrita y código de barras EAN13 del producto en lugar de la fecha de bloqueo.
+  Datos: RTDB portal-logistica → etiquetas_paletas/p/<paleta> = [ubicacion, almacen, [[cod, desc, unidades, venc, lote], …]]
+         (lo sube la PC cada 10 min: depositos-3d/.claude/paletas-etiquetas.js) y picking/catalogo/items/<cod>/0 = EAN.
+  acceso-portal.js agrega el token del usuario a cada fetch a la RTDB.
+-->
+<style>
+:root{--fondo:#0B1B3D;--panel:#13264F;--borde:#25407A;--texto:#EAF0FF;--suave:#9FB1D9;--rojo:#E3262E;--ok:#22C55E;--aviso:#F59E0B}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 Figtree,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--borde);flex-wrap:wrap}
+header h1{font:800 20px Montserrat,sans-serif;margin:0;letter-spacing:.3px}
+header h1 b{color:var(--rojo)}
+header .esp{flex:1}
+header a{color:var(--suave);text-decoration:none;font-weight:600;font-size:14px;border:1px solid var(--borde);padding:6px 12px;border-radius:10px}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:14px}
+.barra input[type=text]{flex:1;min-width:220px;font:700 22px Figtree,sans-serif;padding:10px 14px;border-radius:12px;border:2px solid var(--borde);background:#0A1733;color:#fff;outline:none}
+.barra input[type=text]:focus{border-color:#4F7BD9}
+button{font:700 15px Figtree,sans-serif;padding:12px 18px;border-radius:12px;border:0;cursor:pointer;background:#2A4A8F;color:#fff}
+button.prim{background:var(--rojo)}
+button:disabled{opacity:.45;cursor:default}
+label.chk{display:flex;gap:8px;align-items:center;color:var(--suave);font-weight:600;font-size:14px;user-select:none}
+.info{margin:10px 2px 0;color:var(--suave);font-size:13.5px;display:flex;gap:16px;flex-wrap:wrap}
+.msg{margin:14px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;display:none}
+.msg.err{display:block;background:#4A1520;color:#FFD5D8}
+.msg.ok{display:block;background:#123D2A;color:#C8F5DA}
+#vista{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px}
+.marco{background:#fff;border-radius:6px;box-shadow:0 10px 30px #0007;position:relative}
+.marco .quitar{position:absolute;top:-10px;right:-10px;width:28px;height:28px;border-radius:50%;padding:0;background:#33415E;font-size:16px;line-height:28px}
+.vacio{color:var(--suave);text-align:center;padding:50px 10px;border:2px dashed var(--borde);border-radius:16px;width:100%}
+
+/* ---------- etiqueta 150 x 100 mm (misma medida que la de Omarion) ---------- */
+.et{width:150mm;height:100mm;padding:5mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-weight:700;display:grid;
+    grid-template-rows:12.5mm 9.5mm 1fr 18.5mm;overflow:hidden}
+.et *{font-family:Arial,Helvetica,sans-serif;font-weight:700}
+.et .fila1{display:grid;grid-template-columns:52mm 33mm 1fr;border-top:.4mm solid #000;border-bottom:.4mm solid #000}
+.et .fila1>div{display:flex;align-items:center;justify-content:center;gap:3mm}
+.et .fila1>div+div{border-left:.35mm solid #000}
+.et .cod span{font-size:10pt}.et .cod b{font-size:13pt}
+.et .fec{flex-direction:column;gap:0!important;font-size:8.5pt}.et .fec b{font-size:11pt}
+.et .cli{font-size:15pt}
+.et .prod{display:flex;align-items:center;justify-content:center;font-size:17pt;white-space:nowrap;overflow:hidden;border-bottom:.4mm solid #000;line-height:1}
+.et .medio{display:grid;grid-template-columns:48mm 1fr;gap:2mm;padding:1.3mm 0}
+.et .izq{display:grid;grid-template-rows:9mm 10.5mm 9mm 10.5mm;gap:.9mm}
+.et .neg{background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.et .neg.v{font-size:16pt}
+.et .der{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0}
+.et .der svg.pal{width:88mm;height:21mm}
+.et .nro{font-size:44pt;line-height:1;letter-spacing:.5mm}
+.et .fila3{display:grid;grid-template-columns:42mm 34mm 1fr;border-top:.4mm solid #000}
+.et .fila3>div{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.et .fila3>div+div{border-left:.35mm solid #000}
+.et .tit{font-size:8.5pt;margin-bottom:1mm}
+.et .ubi{font-size:12.5pt;text-align:center;line-height:1.1}
+.et .ubi small{display:block;font-size:9.5pt}
+.et .venc{font-size:15pt}
+.et .ean svg{width:58mm;height:10mm}
+.et .ean .num{font-size:10pt;letter-spacing:.6mm;line-height:1;margin-top:.6mm}
+.et .ean .tit{margin-bottom:.5mm}
+.et .ean .sin{font-size:10pt;text-align:center}
+
+@media screen{ .marco .et{zoom:.82} }
+@media screen and (max-width:640px){ .marco .et{zoom:.55} }
+@page{size:150mm 100mm;margin:0}
+@media print{
+  html,body{background:#fff}
+  header,.barra,.info,.msg,.marco .quitar,.vacio{display:none!important}
+  main{padding:0;max-width:none}
+  #vista{display:block;margin:0}
+  .marco{box-shadow:none;border-radius:0}
+  .marco .et{zoom:1}
+  .marco+.marco{break-before:page}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Etiquetas de <b>pálet</b></h1>
+  <span class="esp"></span>
+  <a href="https://fabriziovischi10-a11y.github.io/ecommerceportal/escritorio.html">Escritorio</a>
+</header>
+<main>
+  <div class="barra">
+    <input id="nro" type="text" inputmode="numeric" autocomplete="off" placeholder="Número de pálet (escaneá o escribí y Enter)">
+    <button id="buscar">Agregar</button>
+    <button id="imprimir" class="prim" disabled>Imprimir</button>
+    <button id="limpiar" disabled>Limpiar</button>
+    <label class="chk"><input id="auto" type="checkbox"> Imprimir al escanear</label>
+  </div>
+  <div class="info"><span id="estado">Conectando…</span><span>Podés poner varios pálets separados por espacio o coma.</span></div>
+  <div id="msg" class="msg"></div>
+  <div id="vista"><div class="vacio">Escaneá o escribí un número de pálet para ver la etiqueta.</div></div>
+</main>
+<script>
+"use strict";
+const RTDB = "https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let ETQ = [];          // etiquetas en pantalla: {pal, ubic, alm, cod, desc, q, venc, lote, ean}
+const cacheEan = {};
+
+async function leer(ruta) {
+  const r = await fetch(RTDB + ruta + ".json");
+  if (r.status === 401 || r.status === 403) throw new Error("Tu usuario no tiene permiso para leer los pálets. Pedile acceso al administrador de la Torre.");
+  if (!r.ok) throw new Error("No se pudo leer (" + r.status + ")");
+  return r.json();
+}
+function aviso(txt, tipo) { const m = $("msg"); m.className = "msg " + (tipo || ""); m.textContent = txt || ""; }
+
+// Depósito físico según la ubicación: D15/D01 + letra de pasillo (A-J = 15, K-AG = 3, AH-AW = 1); playones por nombre
+function deposito(u) {
+  u = String(u || "").toUpperCase();
+  const m = /^D\d\d([A-Z]+)\d/.exec(u);
+  if (m) { const l = m[1], n = l.length === 1 ? l.charCodeAt(0) - 64 : 26 + l.charCodeAt(1) - 64;
+           return n <= 10 ? "15" : n <= 33 ? "3" : n <= 49 ? "1" : ""; }
+  if (/^(REBAL1501|TRASBASE15)/.test(u)) return "15";
+  if (/^(REBAL01|TRASBASE01)$/.test(u)) return "1";
+  if (/^(REBAL02|REBALDEXT|TRASBASE03|PAS01|PICK01)/.test(u)) return "3";
+  return "";
+}
+function hoy() { const d = new Date(), z = x => String(x).padStart(2, "0"); return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear(); }
+
+async function ean(cod) {
+  if (cod in cacheEan) return cacheEan[cod];
+  let e = "";
+  try { e = String((await leer("picking/catalogo/items/" + encodeURIComponent(String(cod).replace(/[.#$\[\]\/]/g, "_")) + "/0")) || "").replace(/\D/g, ""); } catch (x) {}
+  return (cacheEan[cod] = e);
+}
+
+async function agregar(txt) {
+  const nros = String(txt || "").split(/[\s,;]+/).map(s => s.replace(/\D/g, "")).filter(Boolean);
+  if (!nros.length) return;
+  aviso("");
+  const nuevas = [], faltan = [];
+  for (const pal of nros) {
+    const x = await leer("etiquetas_paletas/p/" + pal);
+    if (!x) { faltan.push(pal); continue; }
+    const [ubic, alm, items] = x;
+    for (const it of items || []) {
+      const [cod, desc, q, venc, lote] = it;
+      nuevas.push({ pal, ubic, alm, cod, desc, q, venc, lote, ean: await ean(cod) });
+    }
+  }
+  if (faltan.length) aviso("No encontré " + (faltan.length > 1 ? "los pálets " : "el pálet ") + faltan.join(", ") +
+    ". Si lo acabás de armar en Omarion, puede tardar hasta 10 minutos en aparecer.", "err");
+  if (!nuevas.length) return false;
+  ETQ = ETQ.concat(nuevas);
+  dibujar();
+  if (!faltan.length && nuevas.length > nros.length) aviso("Se agregaron " + nuevas.length + " etiquetas: una por cada producto del pálet, como en Omarion.", "ok");
+  return true;
+}
+
+function etiquetaHtml(e, i) {
+  const dep = deposito(e.ubic);
+  return '<div class="marco"><button class="quitar" title="Sacar" data-i="' + i + '">×</button><div class="et">' +
+    '<div class="fila1"><div class="cod"><span>Cod</span><b>' + esc(e.cod) + '</b></div>' +
+      '<div class="fec">Fecha impresión<b>' + hoy() + '</b></div><div class="cli">PORTAL</div></div>' +
+    '<div class="prod"><span class="ajusta">' + esc(e.desc) + '</span></div>' +
+    '<div class="medio"><div class="izq"><div class="neg">Unidades</div><div class="neg v">' + esc(e.q) + '</div>' +
+      '<div class="neg">Lote</div><div class="neg v">' + esc(e.lote || "") + '</div></div>' +
+      '<div class="der"><svg class="pal" data-pal="' + esc(e.pal) + '"></svg><div class="nro">' + esc(e.pal) + '</div></div></div>' +
+    '<div class="fila3"><div><span class="tit">UBICACIÓN</span><span class="ubi">' + esc(e.ubic) + (dep ? '<small>(Depósito ' + dep + ')</small>' : '') + '</span></div>' +
+      '<div><span class="tit">FECHA VENC</span><span class="venc">' + esc(e.venc || "") + '</span></div>' +
+      '<div class="ean"><span class="tit">EAN13</span>' + (e.ean ? '<svg data-ean="' + esc(e.ean) + '"></svg><span class="num">' + esc(e.ean) + '</span>' : '<span class="sin">SIN EAN13 CARGADO</span>') + '</div></div>' +
+    '</div></div>';
+}
+
+function dibujar() {
+  const v = $("vista");
+  if (!ETQ.length) { v.innerHTML = '<div class="vacio">Escaneá o escribí un número de pálet para ver la etiqueta.</div>'; }
+  else v.innerHTML = ETQ.map(etiquetaHtml).join("");
+  v.querySelectorAll("svg[data-pal]").forEach(s => {
+    try { JsBarcode(s, s.dataset.pal, { format: "CODE39", displayValue: false, margin: 0, height: 80, width: 2 }); s.setAttribute("preserveAspectRatio", "none"); } catch (x) {}
+  });
+  v.querySelectorAll("svg[data-ean]").forEach(s => {
+    const c = s.dataset.ean;
+    const fmt = c.length === 13 ? "EAN13" : c.length === 8 ? "EAN8" : "CODE128";
+    let ok = false;
+    try { JsBarcode(s, c, { format: fmt, displayValue: false, margin: 0, height: 60, width: 2, valid: r => { ok = r; } }); } catch (x) {}
+    if (!ok) { try { JsBarcode(s, c, { format: "CODE128", displayValue: false, margin: 0, height: 60, width: 2 }); } catch (x) {} }
+    s.setAttribute("preserveAspectRatio", "none");
+  });
+  // el nombre del producto se achica si no entra en una línea
+  v.querySelectorAll(".prod").forEach(p => { const s = p.firstChild; let f = 17; s.style.fontSize = f + "pt";
+    while (s.scrollWidth > p.clientWidth && f > 9) { f -= .5; s.style.fontSize = f + "pt"; } });
+  $("imprimir").disabled = $("limpiar").disabled = !ETQ.length;
+}
+
+async function buscar() {
+  const t = $("nro").value; $("nro").value = ""; $("nro").focus();
+  try {
+    const ok = await agregar(t);
+    if (ok && $("auto").checked) setTimeout(imprimir, 300);
+  } catch (e) { aviso(e.message, "err"); }
+}
+function imprimir() { if (!ETQ.length) return; window.print(); }
+window.addEventListener("afterprint", () => { if ($("auto").checked) { ETQ = []; dibujar(); } $("nro").focus(); });
+
+$("nro").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); buscar(); } });
+$("buscar").onclick = buscar;
+$("imprimir").onclick = imprimir;
+$("limpiar").onclick = () => { ETQ = []; aviso(""); dibujar(); $("nro").focus(); };
+$("vista").addEventListener("click", e => { const b = e.target.closest(".quitar"); if (!b) return; ETQ.splice(+b.dataset.i, 1); dibujar(); });
+try { $("auto").checked = localStorage.getItem("et-auto") === "1"; } catch (e) {}
+$("auto").onchange = () => { try { localStorage.setItem("et-auto", $("auto").checked ? "1" : "0"); } catch (e) {} $("nro").focus(); };
+
+async function estado() {
+  try { const at = await leer("etiquetas_paletas/at"); $("estado").textContent = at ? "Datos del WMS al " + at + " (se actualizan cada 10 minutos)" : "Todavía no hay datos de pálets."; }
+  catch (e) { $("estado").textContent = e.message; }
+}
+(async () => {
+  try { if (window.PortalAcceso && PortalAcceso.listo) await PortalAcceso.listo; } catch (e) {}
+  estado(); setInterval(estado, 120000);
+  $("nro").focus();
+  const q = new URLSearchParams(location.search).get("p"); if (q) agregar(q).catch(e => aviso(e.message, "err"));
+})();
+</script>
+</body>
+</html>
