@@ -597,12 +597,12 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
   const enPuente = [];   // pallets cargados en el sistema en un nivel que físicamente no existe
 
   // Bastidores cada 2 posiciones (módulo de 2 pallets, como en los videos); el último puede quedar de 1 si el pasillo es impar.
-  const esBastidor = (r, i) => (!real(r) || i % 2 === 0 || i === r.bahias) && !(r.puente.has(i - 1) && r.puente.has(i));
+  const esBastidor = (r, i) => (i % 2 === 0 || i === r.bahias) && !(r.puente.has(i - 1) && r.puente.has(i));
   const PANEL_M = 1.2;                                         // alto de cada tramo del arriostramiento en Z
   const panelesDe = (r) => Math.max(2, Math.round((altoRackDe(r) - PISO) / MU / PANEL_M));
   let nPar = 0, nLar = 0, nBar = 0, nProt = 0, nEst = 0;
   racks.forEach((r) => {
-    for (let i = 0; i <= r.bahias; i++) if (esBastidor(r, i)) { nPar += 2; if (real(r)) { nBar += panelesDe(r) + 2; nProt += 2; } }
+    for (let i = 0; i <= r.bahias; i++) if (esBastidor(r, i)) { nPar += 2; nBar += panelesDe(r) + 2; nProt += 2; }
     nLar += r.bahias * r.niveles * 2; nEst += r.bahias;
   });
   const parantes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.032, 1, 0.026), new THREE.MeshLambertMaterial({ color: 0xffffff }), nPar);
@@ -612,7 +612,7 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
   const estantes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.008, 1), new THREE.MeshLambertMaterial({ color: 0x8E969C }), nEst);
   [parantes, largueros, diagonales, protectores, estantes].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); });
   let iPar = 0, iLar = 0, iBar = 0, iProt = 0, iEst = 0;
-  const AMARILLO = 0xF2C230, NARANJA_TRAV = 0xE4572E, AZUL_PARANTE = 0x1F3270, GRIS_PARANTE_VIEJO = 0x2C3A44;
+  const AMARILLO = 0xF2C230, NARANJA_TRAV = 0xE4572E, AZUL_PARANTE = 0x1F3270;
   const matFranja = new THREE.MeshLambertMaterial({ color: 0xE8C547, transparent: true, opacity: 0.85 });
   const matLineaPiso = new THREE.MeshBasicMaterial({ color: 0xE9B825 });
   const vA = new THREE.Vector3(), vB = new THREE.Vector3(), X1 = new THREE.Vector3(1, 0, 0), qBar = new THREE.Quaternion();
@@ -640,11 +640,6 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
       if (!esBastidor(r, i)) continue;
       const px = ax + dx * paso * i, pz = az + dz * paso * i;
       for (const s of [-0.5, 0.5]) {
-        if (!real(r)) {   // Dep. 15 y 1: parante como antes (grueso, gris, de alto fijo)
-          pos.set(px + nx * r.prof * s, ALTO_RACK / 2, pz + nz * r.prof * s);
-          m4.compose(pos, q, esc.set(0.06 / 0.032, ALTO_RACK, 0.06 / 0.026)); parantes.setMatrixAt(iPar, m4);
-          parantes.setColorAt(iPar++, col.set(GRIS_PARANTE_VIEJO)); continue;
-        }
         pos.set(px + nx * r.prof * s, altoR / 2, pz + nz * r.prof * s);
         m4.compose(pos, q, esc.set(1, altoR - PISO, 1)); parantes.setMatrixAt(iPar, m4); parantes.setColorAt(iPar++, col.set(AZUL_PARANTE));
         if (s * 2 !== r.ladoPareja) {
@@ -652,7 +647,6 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
           m4.compose(pos, q, esc.set(1, 1, 1)); protectores.setMatrixAt(iProt++, m4);
         }
       }
-      if (!real(r)) continue;
       const punto = (s, y) => new THREE.Vector3(px + nx * r.prof * s, y, pz + nz * r.prof * s);
       const y0 = PISO + 0.15 * MU, y1 = altoR - 0.1 * MU, tramo = (y1 - y0) / paneles;
       barraBastidor(punto(-0.5, y0), punto(0.5, y0)); barraBastidor(punto(-0.5, y1), punto(0.5, y1));
@@ -681,8 +675,8 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
         const y = nivelY(n, r);
         const sinNivel = puente && n < NIV_PUENTE;
         if (!sinNivel && (n > 0 || !real(r))) {   // Dep. 3: el nivel 1 va en el piso, sin travesaño
-          col.set(puente && n === NIV_PUENTE ? AMARILLO : real(r) ? NARANJA_TRAV : COLOR[r.dep]);   // dintel del puente en amarillo
-          const grosor = real(r) ? esc.set(paso, 1, 1) : esc.set(paso, 0.07 / 0.036, 0.05 / 0.016);   // Dep. 15 y 1: travesaño como antes
+          col.set(puente && n === NIV_PUENTE ? AMARILLO : NARANJA_TRAV);   // dintel del puente en amarillo
+          const grosor = esc.set(paso, 1, 1);   // mismo modelo de rack en los 3 depósitos (2026-12-09); en el 15 y el 1 cambian solo los colores y piezas, no las alturas
           for (const s of [-0.5, 0.5]) {
             pos.set(cx + nx * r.prof * s, y, cz + nz * r.prof * s);
             m4.compose(pos, q, grosor); largueros.setMatrixAt(iLar, m4); largueros.setColorAt(iLar++, col);
