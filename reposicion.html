@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/intro-portal.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3D">
+<title>Reposición · Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="reposicion" data-conecta="logistica"></script>
+<!--
+  Reposición de mercadería (2026-12-09), pensada para el TELÉFONO del reponedor.
+  Cada posición de picking del Dep. 3 (K–AG) y del galpón nuevo (AX–BQ) tiene un producto fijo. La app calcula cuánto hay que reponer para que
+  mañana se pueda piquear de ahí: lo que piden los pedidos de picking abiertos + el mínimo de la posición − lo que hay en la posición.
+  CARGAR EN LA POSICIÓN: se escanea la etiqueta del pálet (que está en TRÁNSITO: TRASBASE03, REBALDEXT o REBAL02, adonde llega todo lo que
+  manda el Dep. 15 y el Dep. 1) y se pone el total en la posición; si no tiene etiqueta, se carga a mano producto, unidades y vencimiento.
+  Las posiciones se muestran sin el «D15» (K05N1); por dentro se guardan con el código completo del WMS (D15K05N1).
+  Datos (RTDB portal-logistica, rama reposicion/; la lee y escribe cualquier usuario habilitado de la Torre):
+  - reposicion/stock       {at, ms, d:{cod:desc}, u:{ubicacion:[[cod, unidades, venc aaaammdd, paleta]]}}  (lo sube la PC cada 10 min:
+                           depositos-3d/.claude/reposicion-stock.js, llamado desde actualizar-3d.ps1)
+  - reposicion/posiciones/<ubicacion>  {cod, d, min, cap, por, at}   posición de picking y su producto
+  - reposicion/movs/<push> {at, dia, tipo:"reposicion", pos, cod, d, unid, venc (aaaammdd o aaaamm), origen, paleta, sinEtiqueta, por, mail}
+  - picking/pedidos         (solo lectura) lo que todavía falta piquear = lo que se va a sacar de las posiciones
+  El movimiento en el WMS (Omarion) se sigue haciendo como siempre: la app es la guía y el registro de la tarea.
+-->
+<style>
+:root{--fondo:#0B1B3D;--panel:#13264F;--panel2:#0A1733;--borde:#25407A;--texto:#EAF0FF;--suave:#9FB1D9;--rojo:#E3262E;--ok:#22C55E;--aviso:#F59E0B;--amar:#FFD100;--cian:#67E8F9}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--borde);position:sticky;top:0;background:var(--fondo);z-index:10}
+header .tit{display:grid;line-height:1.15}
+header h1{font:800 19px Montserrat,sans-serif;margin:0;letter-spacing:.3px}
+header h1 b{color:var(--amar)}
+header .dato{color:var(--suave);font-size:12px}
+header button.ic{width:44px;height:44px;padding:0;border-radius:12px;font-size:21px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#081430;border-top:1px solid var(--borde)}
+nav.tabs button{border:0;border-radius:12px;background:transparent;color:var(--suave);padding:6px 4px;display:grid;justify-items:center;gap:2px;font:700 12.5px Figtree,sans-serif;position:relative;min-height:56px}
+nav.tabs button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+nav.tabs button.act{background:var(--panel);color:var(--amar)}
+nav.tabs button small{position:absolute;top:3px;right:calc(50% - 30px);background:var(--rojo);color:#fff;border-radius:999px;padding:1px 7px;font-size:11.5px}
+main{max-width:1100px;margin:0 auto;padding:10px 10px calc(100px + env(safe-area-inset-bottom,0px))}
+button{font:700 15px Figtree,sans-serif;padding:11px 16px;border-radius:12px;border:0;cursor:pointer;background:#2A4A8F;color:#fff;min-height:44px}
+button.prim{background:var(--amar);color:#0B1B3D}
+button.peligro{background:#5A1A24;color:#FFD5D8}
+button.chico{padding:7px 12px;font-size:14px;min-height:38px}
+button.grande{width:100%;min-height:54px;font-size:17px}
+button:disabled{opacity:.45;cursor:default}
+input,select{font:600 16px Figtree,sans-serif;padding:11px 12px;border-radius:10px;border:2px solid var(--borde);background:var(--panel2);color:#fff;outline:none;min-width:0;width:100%}
+input:focus,select:focus{border-color:#4F7BD9}
+label{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--suave)}
+.fila{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.esp{flex:1}
+.filtros{display:grid;gap:8px;margin-top:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips button{background:var(--panel2);border:1px solid var(--borde);padding:7px 12px;font-size:14px;color:var(--suave);white-space:nowrap;min-height:40px}
+.chips button.act{background:#2A4A8F;color:#fff;border-color:#4F7BD9}
+.resumen{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.resumen div{background:var(--panel2);border:1px solid var(--borde);border-radius:12px;padding:8px 4px;text-align:center}
+.resumen b{display:block;font:800 22px Montserrat,sans-serif}
+.resumen span{color:var(--suave);font-size:11px;line-height:1.2;display:block}
+.resumen .r b{color:#FF8A8F}.resumen .a b{color:var(--aviso)}.resumen .v b{color:var(--ok)}
+.tarea,.tarjeta{background:var(--panel2);border:1px solid var(--borde);border-radius:12px;padding:12px;margin-top:8px}
+.tarea{border-left:6px solid var(--aviso)}
+.tarea.urg{border-left-color:var(--rojo)}
+.tarea.ok{border-left-color:var(--ok)}
+.pos{font:800 22px Montserrat,sans-serif;letter-spacing:.5px}
+.sub{color:var(--suave);font-size:13px}
+.prod{margin-top:4px;font-weight:700}
+.nums{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:6px;font-size:14px;color:var(--suave)}
+.nums b{color:#fff;font-size:16px}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:800}
+.b-r{background:#5A1A24;color:#FFC2C6}.b-a{background:#4A3510;color:#FFD99A}.b-v{background:#123D2A;color:#B8F0CE}.b-g{background:#22355F;color:#C9D6F5}.b-t{background:#0C3B47;color:#A5F3FC}
+.reponer{margin-top:10px;background:#0E2148;border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.reponer .cant{font:800 24px Montserrat,sans-serif;color:var(--amar)}
+.reponer .origen{font-size:14px}
+.reponer .origen b{color:#fff}
+.tarjeta .t1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tarjeta .t1 b{font:800 18px Montserrat,sans-serif}
+.tarjeta .t2{font-weight:700;margin-top:4px}
+.tarjeta .t3{color:var(--suave);font-size:13.5px;margin-top:4px}
+.tarjeta .acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.vacio{color:var(--suave);text-align:center;padding:30px 10px}
+.msg{margin:10px 0 0;padding:10px 14px;border-radius:12px;font-weight:700;display:none}
+.msg.err{display:block;background:#4A1520;color:#FFD5D8}
+.msg.ok{display:block;background:#123D2A;color:#C8F5DA}
+.msg.info{display:block;background:#22355F;color:#DCE6FF}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:var(--panel2);border:1px solid var(--borde);border-radius:14px;padding:14px;margin-top:10px}
+.form .ancho{grid-column:1/-1}
+.lista-prod{display:grid;gap:6px;max-height:240px;overflow:auto}
+.lista-prod:empty{display:none}
+.lista-prod button{text-align:left;background:#0E2148;border:1px solid var(--borde);font-weight:600;font-size:14px}
+.lista-prod button.act{border-color:var(--amar);background:#2A3A10}
+.campo{display:grid;grid-template-columns:1fr auto;gap:8px}
+.campo button{width:54px;padding:0;font-size:22px}
+.velo{position:fixed;inset:0;background:var(--panel);display:none;z-index:50}
+.velo.ver{display:block}
+.modal{height:100%;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 0;display:flex;flex-direction:column;gap:12px;max-width:620px;margin:0 auto}
+.modal h2{margin:0;font:800 19px Montserrat,sans-serif}
+.modal .pie{position:sticky;bottom:0;background:var(--panel);padding:10px 0 calc(12px + env(safe-area-inset-bottom,0px));margin-top:auto}
+.paso{font-weight:800;color:var(--amar);font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+.caja-etq{background:var(--panel2);border:2px solid var(--borde);border-radius:12px;padding:12px;display:grid;gap:6px}
+.caja-etq.ok{border-color:var(--ok)}
+.caja-etq .grande{font:800 26px Montserrat,sans-serif;color:var(--amar)}
+.op{display:flex;gap:10px;align-items:center;background:#0E2148;border:2px solid var(--borde);border-radius:10px;padding:10px;font-size:14px;font-weight:600;color:var(--texto);cursor:pointer}
+.op.act{border-color:var(--amar)}
+.op input{width:22px;height:22px;flex:none;padding:0}
+body.en-carga #btn-escritorio{display:none!important}
+.okpos{color:var(--ok);font-weight:800}
+.malpos{color:#FF8A8F;font-weight:800}
+.nota{color:var(--suave);font-size:13px}
+details summary{cursor:pointer;color:var(--suave);font-weight:700;margin-top:16px;padding:8px 0}
+#cam{position:fixed;inset:0;z-index:9200;background:#000;display:none;flex-direction:column}
+#cam.on{display:flex}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .marco{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid var(--amar);border-radius:16px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+#cam .pie{padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;background:#081430;color:#fff}
+/* En la compu: pestañas arriba y dos columnas de tarjetas */
+@media (min-width:900px){
+  nav.tabs{position:static;display:flex;max-width:1100px;margin:0 auto;padding:10px 18px 0;background:transparent;border:0}
+  nav.tabs button{display:flex;gap:8px;padding:10px 16px;font-size:15px;min-height:0}
+  nav.tabs button small{position:static}
+  main{padding:10px 18px 90px}
+  .lista{display:grid;grid-template-columns:repeat(2,1fr);gap:0 10px;align-items:start}
+  .form{grid-template-columns:repeat(4,1fr)}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="tit"><h1>Reposición <b>·</b> Portal</h1><span class="dato" id="dato">Cargando…</span></div>
+  <span class="esp"></span>
+  <button class="ic" id="recargar" title="Volver a leer el stock y los pedidos" aria-label="Actualizar">↻</button>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-tab="reponer" class="act"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>Para reponer<small id="nTareas" hidden></small></button>
+  <button data-tab="posiciones"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M12 3v18"/></svg>Posiciones</button>
+  <button data-tab="historial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Historial</button>
+</nav>
+<main>
+  <div id="msg" class="msg"></div>
+  <div id="vista"><div class="vacio">Cargando el stock y los pedidos…</div></div>
+</main>
+<div class="velo" id="velo"><div class="modal" id="modal"></div></div>
+<div id="cam"><video id="cam-v" playsinline muted></video><div class="marco"></div>
+  <div class="pie"><span class="esp">Apuntá al código de barras</span><button id="cam-x">Cerrar</button></div></div>
+<script id="posiciones-dep" type="application/json">{"AA":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AB":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AC":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","AD":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AE":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AF":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","AG":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456","K":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","L":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","M":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","N":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","O":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","P":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","T":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","U":"9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","V":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","W":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","X":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Y":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Z":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AX":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456","AY":"1:123456,2:123456,3:3456,4:3456,5:123456,6:123456,7:123456,8:123456","AZ":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456","BA":"1:123456,2:123456,3:3456,4:3456,5:123456,6:123456,7:123456,8:123456","BB":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456","BC":"1:123456,2:123456,3:123456,4:3456,5:3456,6:123456,7:123456,8:123456,9:123456","BD":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456","BE":"1:123456,2:123456,3:123456,4:3456,5:3456,6:123456,7:123456,8:123456,9:123456","BF":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BG":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BH":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BI":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BJ":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BK":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456","BL":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456,11:123456","BM":"1:123456,2:123456,3:123456,4:123456,5:123456,6:3456,7:3456,8:123456,9:123456,10:123456,11:123456","BN":"1:123456,2:123456,3:123456,4:123456,5:3456,6:3456,7:123456,8:123456,9:123456,10:123456,11:123456,12:123456","BO":"1:123456,2:123456,3:123456,4:123456,5:123456,6:123456,7:3456,8:3456,9:123456,10:123456,11:123456,12:123456","BP":"1:123456,2:123456,3:123456,4:123456,5:123456,6:123456,7:123456,8:123456","BQ":"1:2345,2:2345,3:12345,4:12345,5:12345,6:12345,7:12345,8:12345,9:12345,10:12345,11:12345,12:12345,13:12345,14:12345,15:12345,16:12345,17:12345,18:12345,19:12345,20:12345,21:12345,22:12345,23:12345,24:12345,25:12345,26:12345,27:2345,28:2345,29:12345,30:12345,31:12345,32:12345,33:12345,34:12345,35:12345,36:12345,37:12345,38:12345,39:12345,40:12345,41:12345,42:12345,43:2345,44:2345,45:12345,46:12345,47:12345,48:12345,49:12345,50:12345,51:12345,52:12345"}</script>
+<script>
+"use strict";
+const RTDB = "https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
+const PRUEBA = !window.PortalAcceso;   // prueba.html: sin login, datos de prueba/ y lo guardado queda en este navegador
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = n => Number(n || 0).toLocaleString("es-AR");
+const z2 = x => String(x).padStart(2, "0");
+const RECARGA_MS = 5 * 60 * 1000;            // vuelve a leer stock y pedidos cada 5 minutos
+const DIAS_HISTORIAL = 7;
+const GALPON = "G";   // galpón nuevo (AX–BQ)
+const depNom = d => d === GALPON ? "Galpón nuevo" : "Dep. " + d;
+const TRANSITO = ["TRASBASE03", "REBALDEXT", "REBAL02"];   // adonde llega lo que manda el Dep. 15 y el Dep. 1
+const esTransito = u => TRANSITO.includes(u);
+
+/* ---------- Posiciones del Dep. 3 (listado del WMS) y del galpón nuevo (Posiciones-galpon-D15.xlsx): letra → "pos:niveles,…" ---------- */
+const POSMAP = (() => {
+  const crudo = JSON.parse($("posiciones-dep").textContent), m = {};
+  Object.keys(crudo).forEach(l => { m[l] = {}; crudo[l].split(",").forEach(t => { const [p, n] = t.split(":"); m[l][+p] = n; }); });
+  return m;
+})();
+const nroPasillo = l => l.length === 1 ? l.charCodeAt(0) - 64 : (l.charCodeAt(0) - 64) * 26 + l.charCodeAt(1) - 64;   // AA=27 … AW=49, AX=50 … BQ=69
+const PASILLOS = Object.keys(POSMAP).sort((a, b) => nroPasillo(a) - nroPasillo(b));
+const partes = u => { const m = /^D\d\d([A-Z]+)(\d+)N(\d+)$/.exec(u || ""); return m ? { l: m[1], p: +m[2], n: +m[3] } : null; };
+function depDe(u) {
+  const x = partes(u);
+  if (x) { const n = nroPasillo(x.l); return n <= 10 ? 15 : n <= 33 ? 3 : n <= 49 ? 1 : n <= 69 ? GALPON : 0; }
+  if (/^(PAS01|PICK01|REBAL02|REBALDEXT|TRASBASE03)/.test(u || "")) return 3;
+  if (/^(REBAL01|TRASBASE01)$/.test(u || "")) return 1;
+  if (/^(REBAL1501|TRASBASE15)/.test(u || "")) return 15;
+  return 0;
+}
+const codPos = (l, p, n) => "D15" + l + z2(p) + "N" + n;     // código del WMS
+const pc = u => String(u || "").replace(/^D15/, "");          // lo que se muestra: sin el «D15» (todo es 15)
+const existe = u => { const x = partes(u); return !!(x && POSMAP[x.l] && POSMAP[x.l][x.p] && POSMAP[x.l][x.p].includes(String(x.n))); };
+// Acepta lo que escanean o escriben: «K05N1», «k5n1», «D15K05N1», «K-05-1», «K 5 1»
+function normPos(t) {
+  const s = String(t || "").toUpperCase().replace(/[\s\-_.\/]/g, "");
+  const m = /^(?:D\d\d)?([A-Z]{1,2})(\d{1,2})N?(\d)$/.exec(s);
+  if (!m) return "";
+  const u = codPos(m[1], +m[2], m[3]);
+  return existe(u) ? u : "";
+}
+const posTxt = u => { const x = partes(u); return x ? depNom(depDe(u)) + " · pasillo " + x.l + " · posición " + x.p + " · nivel " + x.n : esTransito(u) ? "Tránsito (Dep. 3)" : pc(u); };
+const vencTxt = v => !v ? "sin venc." : v.length === 8 && v.slice(6) !== "00" ? v.slice(6) + "/" + v.slice(4, 6) + "/" + v.slice(0, 4) : v.slice(4, 6) + "/" + v.slice(0, 4);
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate()); };
+const fechaHora = ms => { const d = new Date(ms); return z2(d.getDate()) + "/" + z2(d.getMonth() + 1) + " " + z2(d.getHours()) + ":" + z2(d.getMinutes()); };
+
+/* ---------- Lectura y escritura (REST; acceso-portal.js agrega el token del usuario) ---------- */
+const LSP = "repo-prueba:";
+async function leer(ruta, qs) {
+  if (PRUEBA) {
+    const local = localStorage.getItem(LSP + ruta); if (local) return JSON.parse(local);
+    const r = await fetch("prueba/" + ruta.replace(/\//g, "_") + ".json"); return r.ok ? r.json() : null;
+  }
+  const r = await fetch(RTDB + ruta + ".json" + (qs || ""));
+  if (r.status === 401 || r.status === 403) throw new Error("Tu usuario no tiene permiso para leer los datos. Pedile acceso al administrador de la Torre.");
+  if (!r.ok) throw new Error("No se pudo leer " + ruta + " (" + r.status + ")");
+  return r.json();
+}
+async function escribir(ruta, metodo, datos) {
+  if (PRUEBA) {   // en prueba: se guarda en este navegador
+    const rama = ruta.split("/").slice(0, 2).join("/"), clave = ruta.split("/")[2];
+    const o = JSON.parse(localStorage.getItem(LSP + rama) || "null") || (await leer(rama)) || {};
+    const val = datos && typeof datos === "object" ? JSON.parse(JSON.stringify(datos).replace(/\{"\.sv":"timestamp"\}/g, String(Date.now()))) : datos;
+    const k = metodo === "POST" ? "-p" + Date.now() : clave;
+    if (metodo === "DELETE") delete o[k]; else o[k] = val;
+    localStorage.setItem(LSP + rama, JSON.stringify(o)); return { name: k };
+  }
+  const r = await fetch(RTDB + ruta + ".json", { method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos) });
+  if (!r.ok) throw new Error("No se pudo guardar (" + r.status + "). Revisá la conexión y probá de nuevo.");
+  return r.json();
+}
+const TS = { ".sv": "timestamp" };
+
+/* ---------- Estado ---------- */
+const ST = { tab: "reponer", dep: 0, q: "", stock: null, U: {}, D: {}, porCod: {}, porPal: {}, conf: {}, movs: {}, dem: {}, demPed: {},
+             yo: PRUEBA ? "Prueba" : "", mail: "", cargando: false, form: null, hist: "hoy" };
+function aviso(txt, tipo) { const m = $("msg"); m.className = "msg " + (txt ? tipo || "info" : ""); m.textContent = txt || ""; }
+
+function indexar(stock) {
+  ST.stock = stock; ST.U = (stock && stock.u) || {}; ST.D = (stock && stock.d) || {};
+  const pc2 = {}, pp = {};
+  Object.keys(ST.U).forEach(u => ST.U[u].forEach(([cod, q, venc, pal]) => {
+    const o = { u, cod, q: +q || 0, venc: venc || "", pal: pal || "" };
+    (pc2[cod] = pc2[cod] || []).push(o);
+    if (o.pal) (pp[o.pal] = pp[o.pal] || []).push(o);
+  }));
+  ST.porCod = pc2; ST.porPal = pp;
+}
+// Lo que todavía falta piquear en los pedidos abiertos (pasillos sin terminar, renglones sin confirmar) = lo que se va a sacar de las posiciones
+function calcularDemanda(peds) {
+  const dem = {}, quien = {};
+  Object.keys(peds || {}).forEach(id => {
+    const x = peds[id]; if (!x || x.archivado || x.prueba || !x.pasillos) return;
+    const tit = x.zona || x.sucursal || (x.nro ? "Orden " + x.nro : "Pedido");
+    Object.values(x.pasillos).forEach(pp => {
+      if (!pp || pp.estado === "listo") return;
+      Object.keys(pp.lineas || {}).forEach(k => {
+        const l = pp.lineas[k]; if (!l || l.quitada || l.tomado != null) return;
+        const c = String(l.c || k), q = +l.q || 0; if (q <= 0) return;
+        dem[c] = (dem[c] || 0) + q; (quien[c] = quien[c] || new Set()).add(tit);
+      });
+    });
+  });
+  ST.dem = dem; ST.demPed = quien;
+}
+function guardarMovs(movs) {
+  const desde = Date.now() - DIAS_HISTORIAL * 864e5; ST.movs = {};
+  Object.keys(movs || {}).forEach(k => { const m = movs[k]; if (m && (m.at || 0) >= desde) ST.movs[k] = m; });
+}
+const leerMovs = () => leer("reposicion/movs", '?orderBy="$key"&limitToLast=600');
+async function cargar(silencioso) {
+  if (ST.cargando) return; ST.cargando = true;
+  if (!silencioso) $("dato").textContent = "Actualizando…";
+  try {
+    const [stock, conf, movs, peds] = await Promise.all([
+      leer("reposicion/stock"), leer("reposicion/posiciones"), leerMovs(), leer("picking/pedidos").catch(() => null)]);
+    indexar(stock); ST.conf = conf || {}; calcularDemanda(peds); guardarMovs(movs);
+    $("dato").textContent = stock ? "Stock del WMS: " + stock.at : "Todavía no hay stock cargado";
+    if (!stock) aviso("Todavía no llegó el stock por posición. La PC lo sube cada 10 minutos; probá de nuevo en un rato.", "err");
+    else if (!silencioso) aviso("");
+  } catch (e) { aviso(e.message, "err"); $("dato").textContent = "Sin conexión"; }
+  ST.cargando = false; dibujar();
+}
+
+/* ---------- Cálculo de las tareas ---------- */
+// De dónde sale: 1) tránsito  2) el mismo depósito  3) otro depósito (hay que pedir que lo manden a tránsito). Adentro: vence antes primero.
+function grupoOrigen(o, pos) {
+  if (esTransito(o.u)) return 0;
+  return depDe(o.u) === depDe(pos) ? 1 : 2;
+}
+function origenes(cod, pos) {
+  return (ST.porCod[cod] || []).filter(o => o.u !== pos && !ST.conf[o.u] && !/^(PAS01|PICK01)/.test(o.u))
+    .map(o => Object.assign({ g: grupoOrigen(o, pos) }, o))
+    .sort((a, b) => a.g - b.g || (a.venc || "99999999").localeCompare(b.venc || "99999999") || b.q - a.q);
+}
+function tarea(pos) {
+  const cf = ST.conf[pos] || {}, cod = String(cf.cod || "");
+  const enPos = (ST.U[pos] || []).filter(r => r[0] === cod).reduce((s, r) => s + (+r[1] || 0), 0);
+  const otros = (ST.U[pos] || []).filter(r => r[0] !== cod);
+  const msStock = (ST.stock && ST.stock.ms) || 0;
+  // lo cargado después de la foto del WMS todavía no figura en el stock: se suma para no pedirlo dos veces
+  const sinWms = Object.values(ST.movs).filter(m => m.pos === pos && m.cod === cod && (m.at || 0) > msStock).reduce((s, m) => s + (+m.unid || 0), 0);
+  const hay = enPos + sinWms, dem = ST.dem[cod] || 0, min = +cf.min || 0, cap = +cf.cap || 0;
+  const falta = dem + min - hay;
+  const sug = falta > 0 ? Math.max(falta, cap ? cap - hay : 0) : 0;
+  const og = origenes(cod, pos);
+  return { pos, cf, cod, desc: cf.d || ST.D[cod] || "", enPos, sinWms, hay, dem, min, cap, falta, sug, otros, og,
+           estado: dem > hay ? "urg" : falta > 0 ? "rep" : "ok", ped: ST.demPed[cod] ? ST.demPed[cod].size : 0,
+           enTransito: og.filter(o => o.g === 0).reduce((s, o) => s + o.q, 0), hoy: Object.values(ST.movs).filter(m => m.pos === pos && m.dia === hoyISO()) };
+}
+// Un producto en varias posiciones: lo pedido se cuenta una sola vez y se reparte (la primera se llena hasta su capacidad, el resto a la siguiente)
+function repartir(T) {
+  const grupos = {};
+  T.forEach(t => (grupos[t.cod] = grupos[t.cod] || []).push(t));
+  Object.values(grupos).forEach(G => {
+    if (G.length < 2) return;
+    G.sort((a, b) => a.pos.localeCompare(b.pos));
+    const hay = G.reduce((s, t) => s + t.hay, 0), min = G.reduce((s, t) => s + t.min, 0), dem = G[0].dem;
+    let resto = Math.max(0, dem + min - hay);
+    G.forEach((t, i) => {
+      const ultima = i === G.length - 1, toca = ultima || !t.cap ? resto : Math.min(resto, Math.max(0, t.cap - t.hay));
+      resto -= toca;
+      t.compartida = G.length; t.falta = toca; t.sug = toca > 0 ? Math.max(toca, t.cap ? t.cap - t.hay : 0) : 0;
+      t.estado = toca > 0 ? (dem > hay ? "urg" : "rep") : "ok";
+    });
+  });
+  return T;
+}
+const todas = () => repartir(Object.keys(ST.conf).map(tarea));
+const pasaFiltro = t => (!ST.dep || depDe(t.pos) === ST.dep) &&
+  (!ST.q || (pc(t.pos) + " " + t.cod + " " + t.desc).toLowerCase().includes(ST.q.toLowerCase()) || normPos(ST.q) === t.pos);
+
+/* ---------- Vistas ---------- */
+function dibujar() {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("act", b.dataset.tab === ST.tab));
+  const T = todas(), pend = T.filter(t => t.estado !== "ok").length;
+  $("nTareas").hidden = !pend; $("nTareas").textContent = pend;
+  $("vista").innerHTML = ST.tab === "reponer" ? vistaReponer(T) : ST.tab === "posiciones" ? vistaPosiciones(T) : vistaHistorial();
+  if (ST.tab === "posiciones" && ST.form) pintarForm();
+}
+const chipsDep = (t3, tg) => '<div class="chips">' + [[0, "Todos"], [3, t3], [GALPON, tg]]
+  .map(([d, t]) => '<button data-a="dep" data-d="' + d + '" class="' + (ST.dep === d ? "act" : "") + '">' + t + "</button>").join("") + "</div>";
+const filtrosHtml = () => '<div class="filtros">' + chipsDep("Depósito 3", "Galpón nuevo") +
+  '<input id="buscar" type="search" placeholder="Buscar posición o producto" value="' + esc(ST.q) + '" autocomplete="off"></div>';
+function vistaReponer(T) {
+  const V = T.filter(pasaFiltro), urg = V.filter(t => t.estado === "urg"), rep = V.filter(t => t.estado === "rep"), ok = V.filter(t => t.estado === "ok");
+  const orden = (a, b) => (b.dem - b.hay) - (a.dem - a.hay) || a.pos.localeCompare(b.pos);
+  let h = '<button class="prim grande" data-a="cargar">📦 Cargar mercadería en una posición</button>' + filtrosHtml();
+  h += '<div class="resumen"><div class="r"><b>' + urg.length + '</b><span>No alcanza</span></div><div class="a"><b>' + rep.length +
+       '</b><span>Bajo el mínimo</span></div><div class="v"><b>' + ok.length + "</b><span>Al día</span></div><div><b>" +
+       Object.values(ST.movs).filter(m => m.dia === hoyISO()).length + "</b><span>Cargadas hoy</span></div></div>";
+  if (!T.length) return h + '<div class="vacio">Todavía no hay posiciones de picking.<br><br><button data-a="ir-pos">Cargar posiciones de picking</button></div>';
+  if (!urg.length && !rep.length) h += '<div class="vacio">✓ Todas las posiciones tienen lo necesario para el picking.</div>';
+  h += '<div class="lista">' + urg.sort(orden).concat(rep.sort(orden)).map(tareaHtml).join("") + "</div>";
+  if (ok.length) h += '<details><summary>Al día (' + ok.length + ')</summary><div class="lista">' + ok.sort((a, b) => a.pos.localeCompare(b.pos)).map(tareaHtml).join("") + "</div></details>";
+  return h;
+}
+const origenTxt = o => "<b>" + esc(pc(o.u)) + "</b>" + (o.pal ? " · pálet <b>" + esc(o.pal) + "</b>" : "") + " · " + num(o.q) + " u · vence " + esc(vencTxt(o.venc));
+function tareaHtml(t) {
+  const est = t.estado === "urg" ? '<span class="badge b-r">No alcanza para mañana</span>' : t.estado === "rep" ? '<span class="badge b-a">Bajo el mínimo</span>' : '<span class="badge b-v">Al día</span>';
+  const o = t.og[0];
+  let h = '<div class="tarea ' + (t.estado === "urg" ? "urg" : t.estado === "ok" ? "ok" : "") + '"><div class="fila"><span class="pos">' + esc(pc(t.pos)) + '</span><span class="esp"></span>' + est + "</div>" +
+    '<div class="sub">' + esc(posTxt(t.pos)) + '</div><div class="prod">' + esc(t.cod) + " · " + esc(t.desc || "(sin descripción)") + "</div>" +
+    '<div class="nums"><span>Hay <b>' + num(t.hay) + "</b></span><span>Se piquea <b>" + num(t.dem) + "</b>" + (t.ped ? " (" + t.ped + " ped.)" : "") +
+    "</span><span>Mín. <b>" + num(t.min) + "</b></span>" + (t.cap ? "<span>Cap. <b>" + num(t.cap) + "</b></span>" : "") + "</div>";
+  const marcas = [];
+  if (t.sinWms) marcas.push('<span class="badge b-g">' + num(t.sinWms) + " u cargadas, falta pasar al WMS</span>");
+  if (t.compartida) marcas.push('<span class="badge b-g">producto en ' + t.compartida + " posiciones</span>");
+  if (t.otros.length) marcas.push('<span class="badge b-a">hay otro producto en la posición</span>');
+  if (marcas.length) h += '<div class="nums">' + marcas.join("") + "</div>";
+  if (t.sug > 0) {
+    let og;
+    if (!o) og = '<span class="malpos">No hay stock de este producto en ninguna otra ubicación</span>';
+    else if (o.g === 0) og = "Está en tránsito: " + origenTxt(o);
+    else if (o.g === 2) og = "No hay en tránsito ni en el " + depNom(depDe(t.pos)) + ". Pedir al <b>" + depNom(depDe(o.u)) + "</b> que lo mande a tránsito: " + origenTxt(o);
+    else og = "Sacar de " + origenTxt(o);
+    h += '<div class="reponer"><div class="fila"><div><div class="paso">Reponer</div><div class="cant">' + num(t.sug) + ' u</div></div><div class="origen esp">' + og + "</div></div>" +
+      '<button class="prim grande" data-a="cargar" data-p="' + esc(t.pos) + '">Cargar en ' + esc(pc(t.pos)) + "</button></div>";
+  } else h += '<button class="chico" style="margin-top:8px" data-a="cargar" data-p="' + esc(t.pos) + '">Cargar igual</button>';
+  return h + "</div>";
+}
+function vistaPosiciones(T) {
+  const V = T.filter(pasaFiltro).sort((a, b) => a.pos.localeCompare(b.pos));
+  let h = '<button class="prim grande" data-a="nueva">＋ Agregar posición de picking</button><div id="formPos"></div>' + filtrosHtml();
+  if (!V.length) return h + '<div class="vacio">' + (T.length ? "Ninguna posición coincide con el filtro." :
+    "Todavía no hay posiciones de picking.<br>Cada una tiene un producto fijo y un mínimo: lo que tiene que quedar siempre, además de lo que se va a piquear.") + "</div>";
+  return h + '<div class="lista">' + V.map(t => '<div class="tarjeta"><div class="t1"><b>' + esc(pc(t.pos)) + '</b><span class="esp"></span><span class="badge b-g">hay ' + num(t.hay) + " u</span></div>" +
+      '<div class="t3">' + esc(posTxt(t.pos)) + '</div><div class="t2">' + esc(t.cod) + " · " + esc(t.desc) + '</div><div class="t3">Mínimo ' + num(t.min) + (t.cap ? " · capacidad " + num(t.cap) : "") +
+      (t.cf.por ? " · " + esc(t.cf.por) + (t.cf.at ? " " + fechaHora(t.cf.at) : "") : "") + '</div><div class="acc"><button data-a="editar" data-p="' + esc(t.pos) +
+      '">Editar</button><button class="peligro" data-a="quitar" data-p="' + esc(t.pos) + '">Quitar</button></div></div>').join("") + "</div>";
+}
+function vistaHistorial() {
+  const hoy = hoyISO(), M = Object.values(ST.movs).filter(m => ST.hist === "todo" || m.dia === hoy)
+    .filter(m => !ST.dep || depDe(m.pos) === ST.dep).sort((a, b) => (b.at || 0) - (a.at || 0));
+  let h = '<div class="filtros"><div class="chips"><button data-a="hist" data-h="hoy" class="' + (ST.hist === "hoy" ? "act" : "") + '">Hoy</button><button data-a="hist" data-h="todo" class="' +
+          (ST.hist === "todo" ? "act" : "") + '">Últimos ' + DIAS_HISTORIAL + " días</button></div>" + chipsDep("Dep. 3", "Galpón nuevo") + "</div>";
+  if (!M.length) return h + '<div class="vacio">No hay cargas registradas ' + (ST.hist === "hoy" ? "hoy" : "en los últimos " + DIAS_HISTORIAL + " días") + ".</div>";
+  const tot = M.reduce((s, m) => s + (+m.unid || 0), 0);
+  return h + '<p class="nota" style="margin:12px 2px 0">' + M.length + " cargas · " + num(tot) + ' unidades</p><div class="lista">' +
+    M.map(m => '<div class="tarjeta"><div class="t1"><b>' + esc(pc(m.pos)) + '</b><span class="badge b-v">' + num(m.unid) + ' u</span><span class="esp"></span><span class="t3" style="margin:0">' +
+      (m.at ? fechaHora(m.at) : esc(m.dia)) + '</span></div><div class="t2">' + esc(m.cod) + " · " + esc(m.d || ST.D[m.cod] || "") + '</div><div class="t3">' +
+      (m.sinEtiqueta ? "Sin etiqueta" : "Pálet " + esc(m.paleta || "—") + (m.origen ? " desde " + esc(pc(m.origen)) : "")) + " · vence " + esc(vencTxt(m.venc)) + " · " + esc(m.por || "") + "</div></div>").join("") + "</div>";
+}
+
+/* ---------- Alta y edición de posiciones de picking ---------- */
+function abrirForm(pos) {
+  const cf = pos ? ST.conf[pos] || {} : {};
+  ST.form = { pos: pos || "", l: "", editando: !!pos, cod: cf.cod || "", d: cf.d || "", min: cf.min != null ? cf.min : "", cap: cf.cap || "", busca: "" };
+  pintarForm();
+  const f = $("formPos"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function pintarForm() {
+  const F = ST.form, cont = $("formPos"); if (!F || !cont) return;
+  const x = partes(F.pos) || {}, l = x.l || F.l;
+  const opcPas = '<option value="">Pasillo</option>' + [[3, "Depósito 3"], [GALPON, "Galpón nuevo"]].map(([d, t]) => '<optgroup label="' + t + '">' +
+    PASILLOS.filter(p => depDe(codPos(p, 1, 1)) === d).map(p => "<option" + (l === p ? " selected" : "") + ">" + p + "</option>").join("") + "</optgroup>").join("");
+  const opcP = '<option value="">Posición</option>' + (l ? Object.keys(POSMAP[l]).map(p => "<option" + (+p === x.p ? " selected" : "") + ">" + p + "</option>").join("") : "");
+  const opcN = '<option value="">Nivel</option>' + (x.l && POSMAP[x.l][x.p] ? POSMAP[x.l][x.p].split("").map(n => "<option" + (+n === x.n ? " selected" : "") + ">" + n + "</option>").join("") : "");
+  const valida = existe(F.pos), aca = valida ? ST.U[F.pos] || [] : [];
+  cont.innerHTML = '<div class="form"><div class="ancho fila"><b style="font-size:16px">' + (F.editando ? "Editar " + esc(pc(F.pos)) : "Nueva posición de picking") +
+    '</b><span class="esp"></span><button class="chico" data-a="cerrar-form">Cancelar</button></div>' +
+    '<label class="ancho">Posición (escaneala o escribila, por ej. K05N1)<span class="campo"><input id="fPos" value="' + esc(pc(F.pos)) + '" ' + (F.editando ? "disabled" : "") +
+    ' autocomplete="off" autocapitalize="characters">' + (F.editando ? "" : '<button type="button" data-a="cam" data-campo="fPos" aria-label="Escanear con la cámara">📷</button>') + "</span></label>" +
+    (F.editando ? "" : '<label class="ancho">o elegila: pasillo<select id="fL">' + opcPas + '</select></label><label>Posición<select id="fP">' + opcP + '</select></label><label>Nivel<select id="fN">' + opcN + "</select></label>") +
+    '<div class="ancho">' + (F.pos ? (valida ? '<span class="okpos">✓ ' + esc(posTxt(F.pos)) + "</span>" + (ST.conf[F.pos] && !F.editando ? ' <span class="badge b-a">ya es posición de picking: se va a reemplazar</span>' : "")
+      : '<span class="malpos">Esa posición no existe en el Dep. 3 ni en el galpón nuevo</span>') : "") + "</div>" +
+    (aca.length ? '<div class="ancho"><div class="nota" style="font-weight:700;margin-bottom:6px">Hoy en esa posición (tocá para elegirlo)</div><div class="lista-prod">' +
+      aca.map(r => '<button data-a="elegir" data-c="' + esc(r[0]) + '" class="' + (F.cod === r[0] ? "act" : "") + '">' + esc(r[0]) + " · " + esc(ST.D[r[0]] || "") + " · " + num(r[1]) + " u</button>").join("") + "</div></div>" : "") +
+    '<label class="ancho">Producto (código o descripción)<input id="fBusca" value="' + esc(F.busca) + '" placeholder="Ej.: 118 o MAYONESA" autocomplete="off"></label>' +
+    '<div class="ancho lista-prod" id="fRes">' + resultadosProd(F.busca, F.cod) + "</div>" +
+    '<div class="ancho">' + (F.cod ? "Elegido: <b>" + esc(F.cod) + " · " + esc(F.d || ST.D[F.cod] || "") + "</b>" : '<span class="nota">Elegí un producto.</span>') + "</div>" +
+    '<label>Mínimo (unid.)<input id="fMin" type="number" min="0" inputmode="numeric" value="' + esc(F.min) + '"></label>' +
+    '<label>Capacidad (opcional)<input id="fCap" type="number" min="0" inputmode="numeric" value="' + esc(F.cap) + '" placeholder="hasta dónde llenar"></label>' +
+    '<button class="prim grande ancho" data-a="guardar-pos"' + (valida && F.cod ? "" : " disabled") + ">Guardar posición</button></div>";
+}
+function resultadosProd(q, elegido, accion) {
+  q = String(q || "").trim().toLowerCase(); if (q.length < 2 && !/^\d+$/.test(q)) return "";
+  const out = [];
+  if (ST.D[q] !== undefined) out.push(q);   // código exacto primero
+  for (const c of Object.keys(ST.D)) {
+    if (out.length >= 30) break;
+    if (c !== q && (c.toLowerCase().startsWith(q) || ST.D[c].toLowerCase().includes(q))) out.push(c);
+  }
+  if (!out.length) return '<span class="nota">No encontré ese producto en el stock.' + (/^\d+$/.test(q) ? ' <button class="chico" data-a="' + (accion || "elegir") + '" data-c="' + esc(q) + '">Usar el código ' + esc(q) + "</button>" : "") + "</span>";
+  return out.map(c => '<button data-a="' + (accion || "elegir") + '" data-c="' + esc(c) + '" class="' + (elegido === c ? "act" : "") + '">' + esc(c) + " · " + esc(ST.D[c]) + "</button>").join("");
+}
+async function guardarPos() {
+  const F = ST.form; if (!F || !existe(F.pos) || !F.cod) return;
+  const min = Math.max(0, Math.round(+F.min || 0)), cap = Math.max(0, Math.round(+F.cap || 0));
+  if (cap && cap < min) { aviso("La capacidad no puede ser menor que el mínimo.", "err"); return; }
+  try {
+    await escribir("reposicion/posiciones/" + F.pos, "PUT", { cod: F.cod, d: F.d || ST.D[F.cod] || "", min, cap: cap || null, por: ST.yo, at: TS });
+    aviso("Posición " + pc(F.pos) + " guardada.", "ok"); ST.form = null;
+    ST.conf = (await leer("reposicion/posiciones")) || {}; dibujar();
+  } catch (e) { aviso(e.message, "err"); }
+}
+async function quitarPos(pos) {
+  if (!confirm("¿Quitar " + pc(pos) + " de las posiciones de picking? El historial se conserva.")) return;
+  try { await escribir("reposicion/posiciones/" + pos, "DELETE"); delete ST.conf[pos]; aviso("Se quitó " + pc(pos) + ".", "ok"); dibujar(); }
+  catch (e) { aviso(e.message, "err"); }
+}
+
+/* ---------- Cargar mercadería en una posición ----------
+   Con etiqueta: se escanea el número de pálet (normalmente está en tránsito) y se carga el TOTAL del pálet en la posición.
+   Sin etiqueta: producto, unidades y vencimiento a mano (ej.: 15 u de 118 MAYONESA, vence 12/2026). Después se escanea la posición. */
+let RP = null;
+function abrirCarga(pos) {
+  const t = pos ? (todas().find(x => x.pos === pos) || tarea(pos)) : null;
+  RP = { t, fija: pos || "", modo: "etiqueta", etq: "", pal: null, item: null, cod: t ? t.cod : "", busca: "", unid: "", venc: "", destino: "" };
+  pintarCarga(); $("velo").classList.add("ver"); document.body.classList.add("en-carga");
+  setTimeout(() => { const i = $("cEtq"); if (i) i.focus(); }, 60);
+}
+function cerrarCarga() { $("velo").classList.remove("ver"); document.body.classList.remove("en-carga"); RP = null; }
+// Pálet escaneado → sus productos según el WMS
+function buscarPalet(txt) {
+  const n = String(txt || "").replace(/\D/g, "").replace(/^0+/, "");
+  if (!n) return null;
+  return { nro: n, items: ST.porPal[n] || [] };
+}
+const destinoPos = () => RP.fija || normPos(RP.destino);
+function cargaLista() {
+  const d = destinoPos(), dOk = RP.fija ? normPos(RP.destino) === RP.fija : !!d;
+  if (!dOk || !(+RP.unid > 0)) return false;
+  return RP.modo === "etiqueta" ? !!RP.item : !!RP.cod;
+}
+function pintarCarga() {
+  const t = RP.t, esperado = RP.fija;
+  let h = '<div class="fila"><button class="chico" data-a="cerrar">‹ Volver</button><h2 class="esp">' + (esperado ? "Cargar en " + esc(pc(esperado)) : "Cargar mercadería") + "</h2></div>";
+  if (t) h += '<div class="nota"><b style="color:#fff">' + esc(t.cod) + " · " + esc(t.desc) + "</b><br>" + esc(posTxt(t.pos)) + " · hay " + num(t.hay) + " · se piquea " + num(t.dem) + " · reponer " + num(t.sug) + " u</div>";
+  h += '<div class="chips"><button data-a="modo" data-m="etiqueta" class="' + (RP.modo === "etiqueta" ? "act" : "") + '">Con etiqueta</button><button data-a="modo" data-m="manual" class="' +
+       (RP.modo === "manual" ? "act" : "") + '">No tiene etiqueta</button></div>';
+  if (RP.modo === "etiqueta") {
+    h += '<div class="paso">1 · Escaneá la etiqueta del pálet</div><span class="campo"><input id="cEtq" inputmode="numeric" value="' + esc(RP.etq) +
+         '" placeholder="Número de pálet" autocomplete="off"><button type="button" data-a="cam" data-campo="cEtq" aria-label="Escanear con la cámara">📷</button></span>';
+    if (RP.pal) {
+      if (!RP.pal.items.length) h += '<div class="malpos">El pálet ' + esc(RP.pal.nro) + " no figura en el stock del WMS (se actualiza cada 10 min). Si no tiene etiqueta válida, usá «No tiene etiqueta».</div>";
+      else {
+        h += RP.pal.items.map((o, i) => '<label class="op' + (RP.item === o ? " act" : "") + '"><input type="radio" name="it" data-a="it" data-i="' + i + '"' + (RP.item === o ? " checked" : "") + '><span class="esp"><b>' +
+          esc(o.cod) + " · " + esc(ST.D[o.cod] || "") + "</b><br>" + num(o.q) + " u · vence " + esc(vencTxt(o.venc)) + " · en " + esc(pc(o.u)) + (esTransito(o.u) ? ' <span class="badge b-t">tránsito</span>' : "") + "</span></label>").join("");
+        if (RP.item && !esTransito(RP.item.u)) h += '<div class="nota">Ojo: según el WMS este pálet está en ' + esc(posTxt(RP.item.u)) + ", no en tránsito.</div>";
+        if (RP.item && t && RP.item.cod !== t.cod) h += '<div class="malpos">Este pálet es de otro producto (' + esc(RP.item.cod) + "). La posición " + esc(pc(t.pos)) + " es de " + esc(t.cod) + ".</div>";
+      }
+    }
+    h += '<div class="paso">2 · Unidades (total del pálet)</div><input id="cUnid" type="number" min="1" inputmode="numeric" value="' + esc(RP.unid) + '">';
+  } else {
+    h += '<div class="paso">1 · Producto</div>';
+    if (RP.cod) h += '<div class="caja-etq ok"><b>' + esc(RP.cod) + " · " + esc(ST.D[RP.cod] || (t && t.cod === RP.cod ? t.desc : "")) + '</b><button class="chico" data-a="cambiar-prod">Cambiar producto</button></div>';
+    else h += '<input id="cBusca" value="' + esc(RP.busca) + '" placeholder="Código o descripción (ej.: 118 o MAYONESA)" autocomplete="off"><div class="lista-prod" id="cRes">' + resultadosProd(RP.busca, RP.cod, "prod") + "</div>";
+    h += '<div class="paso">2 · Unidades (el total que dejás)</div><input id="cUnid" type="number" min="1" inputmode="numeric" value="' + esc(RP.unid) + '">' +
+         '<div class="paso">3 · Vencimiento</div><input id="cVenc" type="month" value="' + esc(RP.venc) + '"><div class="nota">Mes y año, como en la caja (ej.: 12/2026).</div>';
+  }
+  const nPaso = RP.modo === "etiqueta" ? 3 : 4;
+  if (esperado) {
+    const dOk = normPos(RP.destino) === esperado;
+    h += '<div class="paso">' + nPaso + " · Escaneá la posición " + esc(pc(esperado)) + '</div><span class="campo"><input id="cDest" value="' + esc(RP.destino) + '" placeholder="' + esc(pc(esperado)) +
+         '" autocomplete="off" autocapitalize="characters"><button type="button" data-a="cam" data-campo="cDest" aria-label="Escanear con la cámara">📷</button></span>' +
+         (RP.destino ? (dOk ? '<div class="okpos">✓ Es la posición correcta</div>' : '<div class="malpos">No es ' + esc(pc(esperado)) + ". Llevalo a la posición que corresponde.</div>") : "");
+  } else {
+    const d = normPos(RP.destino), cf = d && ST.conf[d], cod = RP.modo === "etiqueta" ? RP.item && RP.item.cod : RP.cod;
+    h += '<div class="paso">' + nPaso + ' · Escaneá la posición donde lo dejás</div><span class="campo"><input id="cDest" value="' + esc(RP.destino) +
+         '" placeholder="Ej.: K05N1" autocomplete="off" autocapitalize="characters"><button type="button" data-a="cam" data-campo="cDest" aria-label="Escanear con la cámara">📷</button></span>' +
+         (RP.destino ? (d ? '<div class="okpos">✓ ' + esc(posTxt(d)) + "</div>" + (cf && cod && cf.cod !== cod ? '<div class="malpos">Ojo: ' + esc(pc(d)) + " es la posición de picking de " + esc(cf.cod) + ".</div>" : "")
+                          : '<div class="malpos">Esa posición no existe en el Dep. 3 ni en el galpón nuevo.</div>') : "");
+  }
+  h += '<div class="nota">Después pasá el movimiento en Omarion como siempre. La app guarda quién cargó, cuánto, el vencimiento y de qué pálet.</div>' +
+       '<div class="pie"><button class="prim grande" data-a="confirmar"' + (cargaLista() ? "" : " disabled") + ">Cargar en la posición</button></div>";
+  $("modal").innerHTML = h;
+}
+async function confirmarCarga() {
+  if (!cargaLista()) return;
+  const pos = destinoPos(), unid = Math.round(+RP.unid), etq = RP.modo === "etiqueta";
+  const cod = etq ? RP.item.cod : RP.cod, desc = ST.D[cod] || (RP.t && RP.t.cod === cod ? RP.t.desc : "");
+  const venc = etq ? RP.item.venc || "" : String(RP.venc || "").replace("-", "");
+  const btn = document.querySelector('[data-a="confirmar"]'); if (btn) btn.disabled = true;
+  try {
+    await escribir("reposicion/movs", "POST", { at: TS, dia: hoyISO(), tipo: "reposicion", pos, cod, d: desc, unid, venc,
+      origen: etq ? RP.item.u : "", paleta: etq ? RP.pal.nro : "", sinEtiqueta: !etq, por: ST.yo, mail: ST.mail || "" });
+    cerrarCarga();
+    aviso("Listo: " + num(unid) + " u de " + cod + " en " + pc(pos) + ". Acordate de pasarlo en Omarion.", "ok");
+    guardarMovs(await leerMovs()); dibujar(); window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) { aviso(e.message, "err"); if (btn) btn.disabled = false; }
+}
+// Redibuja la pantalla de carga sin perder el campo que se está escribiendo
+function refrescarCarga(campo) {
+  const id = campo && campo.id, p = campo && campo.selectionStart; pintarCarga();
+  const i = id && $(id); if (i) { i.focus(); try { i.setSelectionRange(p, p); } catch (e) {} }
+}
+function leerEtiqueta(v) {
+  RP.etq = v; RP.pal = buscarPalet(v); RP.item = null;
+  if (RP.pal && RP.pal.items.length) {
+    RP.item = RP.pal.items.find(o => RP.t && o.cod === RP.t.cod) || RP.pal.items[0];
+    RP.unid = RP.item.q;   // el total del pálet
+  }
+}
+
+/* ---------- Cámara (BarcodeDetector, igual que en Picking): llena el campo y sigue como si fuera el lector ---------- */
+let CAM = null;
+async function abrirCamara(campo) {
+  if (!("BarcodeDetector" in window)) { aviso("Este teléfono no lee códigos con la cámara. Usá el lector o escribí el código.", "err"); return; }
+  try {
+    const sop = await BarcodeDetector.getSupportedFormats(), fm = ["code_128", "qr_code", "ean_13", "code_39", "itf"].filter(f => sop.includes(f));
+    const det = new BarcodeDetector(fm.length ? { formats: fm } : undefined);
+    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    const v = $("cam-v"); v.srcObject = st; await v.play(); CAM = { st, on: true }; $("cam").classList.add("on");
+    const vuelta = async () => {
+      if (!CAM || !CAM.on) return;
+      try { const r = await det.detect(v); if (r && r.length) { cerrarCamara(); usarCodigo(campo, r[0].rawValue); return; } } catch (e) {}
+      setTimeout(vuelta, 140);
+    };
+    vuelta();
+  } catch (e) { cerrarCamara(); aviso("No se pudo abrir la cámara: " + (e.message || e), "err"); }
+}
+function cerrarCamara() { if (CAM) { CAM.on = false; try { CAM.st.getTracks().forEach(t => t.stop()); } catch (e) {} CAM = null; } $("cam").classList.remove("on"); }
+function usarCodigo(campo, valor) {
+  const i = $(campo); if (!i) return;
+  i.value = String(valor || "").trim(); i.dispatchEvent(new Event("input", { bubbles: true }));
+  const j = $(campo); if (j) j.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+$("cam-x").addEventListener("click", cerrarCamara);
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-a],[data-tab]"); if (!b) return;
+  if (b.dataset.tab) { ST.tab = b.dataset.tab; aviso(""); dibujar(); window.scrollTo(0, 0); return; }
+  const a = b.dataset.a, p = b.dataset.p;
+  if (a === "dep") { ST.dep = b.dataset.d === GALPON ? GALPON : +b.dataset.d; dibujar(); }
+  else if (a === "hist") { ST.hist = b.dataset.h; dibujar(); }
+  else if (a === "ir-pos") { ST.tab = "posiciones"; dibujar(); abrirForm(); }
+  else if (a === "nueva") abrirForm();
+  else if (a === "editar") abrirForm(p);
+  else if (a === "quitar") quitarPos(p);
+  else if (a === "cerrar-form") { ST.form = null; $("formPos").innerHTML = ""; }
+  else if (a === "elegir") { ST.form.cod = b.dataset.c; ST.form.d = ST.D[b.dataset.c] || ""; pintarForm(); }
+  else if (a === "guardar-pos") guardarPos();
+  else if (a === "cargar") abrirCarga(p);
+  else if (a === "modo") { RP.modo = b.dataset.m; RP.unid = ""; if (RP.modo === "etiqueta" && RP.item) RP.unid = RP.item.q; pintarCarga(); }
+  else if (a === "prod") { RP.cod = b.dataset.c; pintarCarga(); const i = $("cUnid"); if (i) i.focus(); }
+  else if (a === "cambiar-prod") { RP.cod = ""; RP.busca = ""; pintarCarga(); const i = $("cBusca"); if (i) i.focus(); }
+  else if (a === "cerrar") cerrarCarga();
+  else if (a === "confirmar") confirmarCarga();
+  else if (a === "cam") abrirCamara(b.dataset.campo);
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (RP && t.dataset && t.dataset.a === "it") { RP.item = RP.pal.items[+t.dataset.i]; RP.unid = RP.item.q; pintarCarga(); return; }
+  if (RP && t.id === "cVenc") { RP.venc = t.value; pintarCarga(); return; }
+  if (!ST.form) return;
+  if (t.id === "fL") { ST.form.l = t.value; ST.form.pos = ""; pintarForm(); }
+  else if (t.id === "fP") { const l = ST.form.l || (partes(ST.form.pos) || {}).l, niv = l && POSMAP[l][+t.value]; ST.form.pos = niv ? codPos(l, +t.value, niv[0]) : ""; pintarForm(); }
+  else if (t.id === "fN") { const x = partes(ST.form.pos); if (x) { ST.form.pos = codPos(x.l, x.p, t.value); pintarForm(); } }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "buscar") { ST.q = t.value; const p = t.selectionStart; dibujar(); const i = $("buscar"); if (i) { i.focus(); i.setSelectionRange(p, p); } return; }
+  if (RP) {
+    if (t.id === "cEtq") { leerEtiqueta(t.value); refrescarCarga(t); }
+    else if (t.id === "cUnid") { RP.unid = t.value; refrescarCarga(t); }
+    else if (t.id === "cDest") { RP.destino = t.value; refrescarCarga(t); }
+    else if (t.id === "cBusca") { RP.busca = t.value; $("cRes").innerHTML = resultadosProd(t.value, RP.cod, "prod"); }
+    return;
+  }
+  if (!ST.form) return;
+  if (t.id === "fBusca") { ST.form.busca = t.value; $("fRes").innerHTML = resultadosProd(t.value, ST.form.cod); }
+  else if (t.id === "fMin") ST.form.min = t.value;
+  else if (t.id === "fCap") ST.form.cap = t.value;
+  else if (t.id === "fPos") { const u = normPos(t.value); ST.form.pos = u || t.value.toUpperCase(); if (u) ST.form.l = ""; pintarForm(); const i = $("fPos"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+});
+// El lector (o la cámara) manda Enter al final: pasa al campo siguiente
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const id = e.target.id, sig = x => { e.preventDefault(); const i = $(x); if (i) i.focus(); };
+  if (id === "cEtq") sig("cUnid");
+  else if (id === "cUnid") sig(RP && RP.modo === "manual" ? "cVenc" : "cDest");
+  else if (id === "cDest") { e.preventDefault(); if (cargaLista()) confirmarCarga(); }
+  else if (id === "fPos") { e.preventDefault(); const u = normPos(e.target.value); if (u) { ST.form.pos = u; pintarForm(); $("fBusca").focus(); } }
+});
+$("recargar").addEventListener("click", () => cargar());
+
+/* ---------- Arranque ---------- */
+(async () => {
+  if (!PRUEBA) {
+    const d = await PortalAcceso.listo; if (!d) return;
+    ST.yo = d.nombre || d.mail; ST.mail = d.mail || "";
+  }
+  await cargar();
+  setInterval(() => { if (!RP && !ST.form) cargar(true); }, RECARGA_MS);
+})();
+</script>
+<!-- Botón para volver al Escritorio Portal -->
+<a id="btn-escritorio" href="https://fabriziovischi10-a11y.github.io/ecommerceportal/escritorio.html" title="Volver al Escritorio" aria-label="Volver al Escritorio">
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Escritorio</span></a>
+<style>
+#btn-escritorio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:0;height:46px;padding:0 13px;border-radius:999px;
+  background:linear-gradient(145deg,#2f6bd1,#1f4a9b);color:#fff;text-decoration:none;font:700 14px/1 "Figtree","Montserrat","Segoe UI",system-ui,sans-serif;
+  box-shadow:0 10px 24px -8px rgba(14,39,86,.65),0 0 0 2px #ffd100;opacity:.92;transition:opacity .2s,transform .2s,gap .25s}
+#btn-escritorio svg{width:20px;height:20px;flex:none;stroke:#ffd100;fill:none;stroke-width:2.2}
+#btn-escritorio span{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .25s}
+#btn-escritorio:hover,#btn-escritorio:focus-visible{opacity:1;transform:translateY(-2px);gap:8px;outline:none}
+#btn-escritorio:hover span,#btn-escritorio:focus-visible span{max-width:100px}
+@media print{#btn-escritorio{display:none!important}}
+</style>
+<script>
+/* Si debajo del botón hay una barra fija (por ej. la barra de pestañas del celular), lo sube por encima. */
+(function(){var b=document.getElementById("btn-escritorio");if(!b)return;
+function ubicar(){b.style.bottom="";var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;b.style.visibility="hidden";var e=document.elementFromPoint(x,y);b.style.visibility="";
+for(var p=e;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){var cs=getComputedStyle(p);if(cs.position==="fixed"||cs.position==="sticky"){var top=p.getBoundingClientRect().top;if(top>innerHeight/2)b.style.bottom=(innerHeight-top+12)+"px";break;}}}
+addEventListener("load",function(){setTimeout(ubicar,600)});addEventListener("resize",function(){clearTimeout(ubicar.t);ubicar.t=setTimeout(ubicar,250)});})();
+</script>
+</body>
+</html>
