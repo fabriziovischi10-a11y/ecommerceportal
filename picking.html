@@ -341,7 +341,19 @@ const esperaTMS=x=>porZona(x)&&!x.ordenId;
 
 /* ---------- estado ---------- */
 const ST={pasillos:{},pedidos:{},ubic:LS.get("pk-ubi",{}),cat:null,eanIdx:{},config:{},yo:LS.get("pk-yo",null),
-  ctl:{},vista:"ingreso",pasSel:null,pedidoId:null,sel:null,superOk:false,superTab:"pedidos",superPed:null,tz:{per:"hoy",pas:"",desde:"",hasta:""},archivo:null,cargado:{pas:false,ped:false},conectado:true};
+  ctl:{},vista:"ingreso",pasSel:null,pedidoId:null,sel:null,superOk:false,superTab:"pedidos",superPed:null,tz:{per:"hoy",pas:"",desde:"",hasta:""},archivo:null,cargado:{pas:false,ped:false},conectado:true,
+  /* 2026-12-09: datos que antes se creaban sobre la marcha, declarados acá con el mismo valor inicial efectivo */
+  supNombre:"",            // supervisor que autorizó (Google o clave)
+  modalAbierto:false,enPausa:false,tecleando:false,  // estado de la pantalla y del escáner
+  revAntes:null,           // {k,antes}: cantidad antes de corregir en «Revisá lo que sacaste»
+  vencScan:null,           // {ean,f,at}: vencimiento leído de un código GS1
+  ctlS:null,ctlTab:null,ctlQ:"",  // control: etapa abierta, pestaña y búsqueda
+  catV:null,ubicFecha:"",  // versión del catálogo y fecha de las ubicaciones del WMS
+  wms:null,wmsSub:false,   // Supervisión → Productos nuevos (catalogo_wms) y si ya se escucha
+  archivoCargando:false,   // pedidos archivados bajando
+  tzSub:null,vz:null,      // sub-pestaña de Tiempos y filtros de Vencimientos
+  _ultVista:null,          // última pantalla dibujada (para conservar el scroll)
+  _firma:null};            // huella del pedido dibujado en Picking/Revisar (ver firmaVista)
 
 /* ---------- escrituras que no se pierden: se guardan en el teléfono hasta que la base confirma ---------- */
 const PEND=LS.get("pk-pend",{});
@@ -488,8 +500,12 @@ function render(){const m=$("#main");
   if(!ST.cargado.pas){m.innerHTML='<div class="vacio">Conectando con la base…</div>';return}
   const v={ingreso:vIngreso,integrantes:vIntegrantes,pedidos:vPedidos,picking:vPicking,revisar:vRevisar,super:vSuper,"ctl-integrantes":vCtlIntegrantes,"ctl-pedidos":vCtlPedidos,control:vControl}[ST.vista]||vIngreso;
   document.body.classList.toggle("v-inicio",!ST.vista||ST.vista==="ingreso"||ST.vista==="super");
-  ST.enPausa=false;const y=window.scrollY;m.innerHTML=v();if(ST.vista===ST._ultVista)window.scrollTo(0,y);ST._ultVista=ST.vista;
+  ST.enPausa=false;const y=window.scrollY;m.innerHTML=v();if(ST.vista===ST._ultVista)window.scrollTo(0,y);ST._ultVista=ST.vista;ST._firma=firmaVista();
   actualizarScanbar()}
+/* 2026-12-09: Picking y Revisar dependen solo del pedido abierto. Cuando la base avisa un cambio en OTRO pedido,
+   esas pantallas no se redibujan (antes cada toque de cualquier pickeador redibujaba todos los celulares). */
+function firmaVista(){if((ST.vista!=="picking"&&ST.vista!=="revisar")||!ST.pedidoId)return null;
+  return ST.vista+"|"+ST.pedidoId+"|"+((ST.yo&&ST.yo.pasillo)||"")+"|"+JSON.stringify(ST.pedidos[ST.pedidoId]||null)}
 function actualizarScanbar(){const ver=(ST.vista==="picking"||ST.vista==="control")&&!ST.modalAbierto&&!ST.enPausa&&!$("#cam").classList.contains("on");document.body.classList.toggle("ver-scan",ver);
   if(ver&&document.activeElement!==$("#scan")&&!ST.tecleando)setTimeout(()=>{if(document.body.classList.contains("ver-scan")&&!ST.modalAbierto)$("#scan").focus({preventScroll:true})},30)}
 
@@ -1810,6 +1826,7 @@ let primeraVez=true;
 R("pedidos").on("value",s=>{const v=s.val()||{};Object.keys(v).forEach(k=>{if(v[k]&&!v[k].id)v[k].id=k});ST.pedidos=v;ST.cargado.ped=true;
   if(primeraVez){primeraVez=false;reenviarPendientes()}
   if(ST.vista==="picking"&&!pedidoActual()){toast("El pedido ya no está disponible","info");ST.vista="pedidos"}
+  {const fv=firmaVista();if(fv&&fv===ST._firma)return}   // cambió otro pedido: esta pantalla queda igual
   render()});
 R("config").on("value",s=>{ST.config=s.val()||{}});
 db.ref(".info/serverTimeOffset").on("value",s=>{OFF=Number(s.val())||0});
