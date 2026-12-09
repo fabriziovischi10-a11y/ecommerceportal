@@ -5885,7 +5885,7 @@ async function saveSal(prev,d){
   return id;
 }
 async function deleteSal(s){try{await pkLiberarOrden(s.id)}catch(e){}try{await syncGuias(s.id,[],true)}catch(e){}for(const pid of s.progIds||[]){const p=get("progsuc",pid);if(!p)continue;try{if(p.extra)await del("progsuc",pid);else await C("progsuc").doc(pid).update({estado:"Pendiente",salidaId:null})}catch(e){}}await del("salidas",s.id)}
-function formCaja(s){
+function formCajaViaje(s){   // 2026-12-09: renombrada; con el mismo nombre tapaba a formCaja de Cajas chicas por zona (sin llamadas)
   openForm({title:"Caja chica · N° "+nro(s),color:"c-caja",values:Object.assign({cajaA:s.cobradorId||s.choferId},s),ok:"Caja chica guardada",saveCls:"green",
     fields:[{k:"cajaChica",label:"Monto asignado ($)",type:"number",req:true},{k:"cajaA",label:"Se entrega a",type:"select",two:true,options:()=>perOpts()},
       {k:"cajaObs",label:"Detalle",full:true,ph:"Ej.: combustible, peaje, viáticos, cambio para cobranza"},
