@@ -482,16 +482,84 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
    ["V", 202], ["U", 212], ["T", 228], ["S", 238], ["R", 254], ["Q", 264], ["P", 280], ["O", 290], ["N", 306], ["M", 316], ["L", 332], ["K", 342]]
     .forEach(([l, y]) => rack(18, y, 106, y, 0.45, "dep3", l, "fin"));
   rack(30, 51, 104, 27, 0.45, "dep3", "AG", "fin");
+  // El otro tramo de AG (video del usuario, 2026-12-09): seguido de AG hacia el oeste, contra la misma pared,
+  // separado por el caño. Es solo estructura: el sistema no tiene ubicaciones propias para este tramo.
+  { const yAG = (x) => 51 + (x - 30) * (27 - 51) / (104 - 30); rack(15.6, yAG(15.6), 28.6, yAG(28.6), 0.45, "dep3", "AG-2", "ninguno"); }
+  // Y el tramo de AG contra la pared de los portones (pared este, x = 158), desde la esquina norte hasta antes del portón 6
+  // (centrado en y = 66, ~4 m de ancho). Pedido del usuario, 2026-12-09. También solo estructura.
+  rack(155.8, 8, 155.8, 57, 0.45, "dep3", "AG-3", "ninguno");
   [["J", 19], ["I", 40], ["H", 50], ["G", 73], ["F", 84], ["E", 118], ["D", 129], ["C", 161], ["B", 172], ["A", 204]]
     .forEach(([l, y]) => rack(...gira15([483, y]), ...gira15([792, y]), 0.55, "dep15", l, "inicio"));
   [["AW", 889], ["AV", 932], ["AU", 944], ["AT", 980], ["AS", 992], ["AR", 1029], ["AQ", 1041], ["AP", 1090], ["AO", 1102],
    ["AN", 1134], ["AM", 1146], ["AL", 1180], ["AK", 1192], ["AJ", 1224], ["AI", 1236], ["AH", 1259]]
     .forEach(([l, x]) => rack(...e1([x, 452]), ...e1([x, 636]), 0.55, "dep1", l, "inicio"));
 
+  // ---- Medidas reales de los racks, tomadas de los videos del Dep. 3 que pasó el usuario (2026-12-09):
+  // · cada par de caras (K-L, M-N … AE-AF) comparte la estructura: espalda con espalda, separadas por un espaciador;
+  // · módulos de 2 pallets entre bastidores; parantes azules, travesaños naranjas, diagonales galvanizadas;
+  // · nivel 1 en el piso (sin travesaño), nivel 2 de picking más bajo, y de ahí los niveles de pallets cada ~1,6 m.
+  const MU = ALTO_RACK / 7;                                    // unidades por metro (ALTO_RACK ≈ 7 m)
+  // Medido en los videos contra una persona parada junto al rack (2026-12-09): en los pasillos de pallets el primer travesaño
+  // queda apenas arriba de la cabeza (~1,55 m) y los demás siguen parejos; en el picking los 2 primeros estantes van cada ~1,1 m.
+  const NIVEL_M = [0, 1.1, 2.2, 3.75, 5.3, 6.85];              // Dep. 3 (con picking): altura de cada travesaño en metros (N1 = piso)
+  const PASO_PALLET_M = 1.55;                                  // pallets por encima del último nivel de la lista
+  // SOLO el Dep. 3 usa las medidas del video (pedido del usuario: el video es solo de ese depósito). Los Dep. 15 y 1 quedan como antes.
+  const real = (r) => r.dep === "dep3";
+  // Dep. 3 (aclaración del usuario, 2026-12-09): TODOS los racks tienen la misma altura; solo cambian los travesaños en AG, K y L.
+  const ALTO_RACK_DEP3_M = 8.3;
+  const TRAVESANOS_DEP3 = {
+    K: [0, 2.2, 3.9, 5.6, 7.3],                  // pallets grandes desde el piso; 1.er travesaño alto (barra amarilla en el video)
+    L: [0, 2.2, 3.9, 5.6, 7.3],
+    AG: [0, 1.2, 2.2, 3.2, 4.2, 5.2, 6.2, 7.2],  // contra la pared, con escalera: niveles juntos, cada ~1 m
+  };
+  // M, N, O, P y X … AF: cajas en el piso y travesaños parejos de pallets cada ~1,5 m (el 1.º medido contra una persona en AB).
+  TRAVESANOS_DEP3["AG-2"] = TRAVESANOS_DEP3["AG-3"] = TRAVESANOS_DEP3.AG;
+  ["M", "N", "O", "P", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF"].forEach((l) => { TRAVESANOS_DEP3[l] = [0, 1.5, 3.0, 4.5, 6.0, 7.5]; });
+  const travesanosDe = (r) => TRAVESANOS_DEP3[r.letra] || NIVEL_M;   // el resto: N1 piso, 2 de picking y 3 de pallets
+  const nivelM = (n) => n < NIVEL_M.length ? NIVEL_M[n] : NIVEL_M[NIVEL_M.length - 1] + PASO_PALLET_M * (n - NIVEL_M.length + 1);
+  const PISO = 0.07;
+  const nivelY = (n, r) => !real(r) ? 0.12 + n * ALTO_RACK / r.niveles
+    : PISO + (n < travesanosDe(r).length ? travesanosDe(r)[n] : nivelM(n)) * MU;   // altura del travesaño (pasillos de pallets: parejo cada 1,55 m)
+  const altoRackDe = (r) => real(r) ? PISO + ALTO_RACK_DEP3_M * MU : ALTO_RACK;      // los parantes pasan ~1,45 m el último travesaño
+  const PROF_DEP3 = 1.1 * MU, ESPACIADOR = 0.2 * MU;           // fondo de cada cara y separación espalda con espalda
+  {
+    const d3 = racks.filter((r) => r.dep === "dep3" && r.y1 === r.y2);
+    d3.forEach((r) => { r.prof = PROF_DEP3; });
+    const usados = new Set();
+    d3.forEach((r) => {
+      const o = d3.find((k) => k !== r && !usados.has(k) && !usados.has(r) && Math.abs(k.y1 - r.y1) <= 12);
+      if (!o) return;
+      usados.add(r); usados.add(o);
+      const centro = (r.y1 + o.y1) / 2, medio = (PROF_DEP3 + ESPACIADOR) / 2 / S;   // en px del plano
+      const [a, b] = r.y1 < o.y1 ? [r, o] : [o, r];
+      a.y1 = a.y2 = centro - medio; b.y1 = b.y2 = centro + medio;
+    });
+  }
+  // Pareja espalda con espalda de cada cara (en todos los depósitos): de ese lado no hay pasillo.
+  racks.forEach((r) => {
+    const ax = X(r.x1), az = Z(r.y1), bx = X(r.x2), bz = Z(r.y2), L = Math.hypot(bx - ax, bz - az);
+    const nx = -(bz - az) / L, nz = (bx - ax) / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    r.ladoPareja = 0;
+    racks.forEach((o) => {
+      if (o === r || o.dep !== r.dep) return;
+      const ox = X((o.x1 + o.x2) / 2), oz = Z((o.y1 + o.y2) / 2);
+      const dn = (ox - mx) * nx + (oz - mz) * nz, dl = Math.abs((ox - mx) * nz - (oz - mz) * nx);
+      if (Math.abs(dn) < 1.3 && dl < L / 2) r.ladoPareja = Math.sign(dn);
+    });
+  });
+
+  // Los tramos de AG van contra la pared: de ese lado no hay pasillo (ni línea amarilla ni protectores)
+  racks.forEach((r) => { if (r.dep === "dep3" && /^AG/.test(r.letra)) r.ladoPareja = -1; });
+
   const ocup = { dep15: [0, 0], dep3: [0, 0], dep1: [0, 0] };   // [ubicaciones con stock, ubicaciones totales]
   racks.forEach((r) => {
     const p = DATOS.pasillos[r.letra];
     r.bahias = p ? p[0] : 16; r.niveles = p ? p[1] : 5; r.enSistema = !!p;
+    // Q, R y S no existen en el sistema, pero en el video del usuario (2026-12-09) son pasillos de pallets desde el piso,
+    // con 6 niveles y sin picking: se dibujan así (vacíos, porque el sistema no tiene stock en esas letras).
+    if (r.letra === "AG-2") r.bahias = 4;                       // ~4,5 m: 2 módulos de 2 pallets
+    if (r.letra === "AG-3") r.bahias = 14;                      // ~16 m: 7 módulos de 2 pallets
+    if (r.dep === "dep3") r.niveles = travesanosDe(r).length;   // la estructura sale del video, no del sistema
     if (p) ocup[r.dep][1] += p[2];
   });
 
@@ -528,14 +596,31 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
   }
   const enPuente = [];   // pallets cargados en el sistema en un nivel que físicamente no existe
 
-  let nPar = 0, nLar = 0;
-  racks.forEach((r) => { nPar += (r.bahias + 1) * 2; nLar += r.bahias * r.niveles * 2; });
-  const parantes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, ALTO_RACK, 0.06), new THREE.MeshLambertMaterial({ color: 0x2C3A44 }), nPar);
-  const largueros = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.07, 0.05), new THREE.MeshLambertMaterial({ color: 0xffffff }), nLar);
-  [parantes, largueros].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); });
-  let iPar = 0, iLar = 0;
-  const AMARILLO = 0xF2C230;
+  // Bastidores cada 2 posiciones (módulo de 2 pallets, como en los videos); el último puede quedar de 1 si el pasillo es impar.
+  const esBastidor = (r, i) => (!real(r) || i % 2 === 0 || i === r.bahias) && !(r.puente.has(i - 1) && r.puente.has(i));
+  const PANEL_M = 1.2;                                         // alto de cada tramo del arriostramiento en Z
+  const panelesDe = (r) => Math.max(2, Math.round((altoRackDe(r) - PISO) / MU / PANEL_M));
+  let nPar = 0, nLar = 0, nBar = 0, nProt = 0, nEst = 0;
+  racks.forEach((r) => {
+    for (let i = 0; i <= r.bahias; i++) if (esBastidor(r, i)) { nPar += 2; if (real(r)) { nBar += panelesDe(r) + 2; nProt += 2; } }
+    nLar += r.bahias * r.niveles * 2; nEst += r.bahias;
+  });
+  const parantes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.032, 1, 0.026), new THREE.MeshLambertMaterial({ color: 0xffffff }), nPar);
+  const largueros = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.036, 0.016), new THREE.MeshLambertMaterial({ color: 0xffffff }), nLar);
+  const diagonales = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.01, 0.01), new THREE.MeshLambertMaterial({ color: 0xBFC5CA }), nBar);
+  const protectores = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.4 * MU, 0.04), new THREE.MeshLambertMaterial({ color: 0xE4572E }), nProt);
+  const estantes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.008, 1), new THREE.MeshLambertMaterial({ color: 0x8E969C }), nEst);
+  [parantes, largueros, diagonales, protectores, estantes].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); });
+  let iPar = 0, iLar = 0, iBar = 0, iProt = 0, iEst = 0;
+  const AMARILLO = 0xF2C230, NARANJA_TRAV = 0xE4572E, AZUL_PARANTE = 0x1F3270, GRIS_PARANTE_VIEJO = 0x2C3A44;
   const matFranja = new THREE.MeshLambertMaterial({ color: 0xE8C547, transparent: true, opacity: 0.85 });
+  const matLineaPiso = new THREE.MeshBasicMaterial({ color: 0xE9B825 });
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3(), X1 = new THREE.Vector3(1, 0, 0), qBar = new THREE.Quaternion();
+  const barraBastidor = (a, b) => {   // una barra del arriostramiento entre dos puntos
+    vB.subVectors(b, a); const L = vB.length(); vB.divideScalar(L);
+    qBar.setFromUnitVectors(X1, vB); pos.addVectors(a, b).multiplyScalar(0.5);
+    m4.compose(pos, qBar, esc.set(L, 1, 1)); diagonales.setMatrixAt(iBar++, m4);
+  };
 
   racks.forEach((r) => {
     const ax = X(r.x1), az = Z(r.y1), bx = X(r.x2), bz = Z(r.y2);
@@ -545,16 +630,44 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
     const dx = (bx - ax) / largo, dz = (bz - az) / largo;   // dirección del rack
     const nx = -dz, nz = dx;                                 // normal (profundidad)
     const paso = largo / r.bahias;
-    const h = ALTO_RACK / r.niveles;
+    const altoR = altoRackDe(r);
     r.paso = paso;
 
-    // Parantes: el del medio de cada puente no va (queda el paso libre); los de los costados son los pilares.
+    // Bastidores: 2 parantes (frente y fondo) unidos con barras galvanizadas en Z; protector naranja al pie del lado del pasillo.
+    // En los puentes el bastidor del medio no va (queda el paso libre); los de los costados son los pilares.
+    const paneles = panelesDe(r);
     for (let i = 0; i <= r.bahias; i++) {
-      if (r.puente.has(i - 1) && r.puente.has(i)) continue;
+      if (!esBastidor(r, i)) continue;
+      const px = ax + dx * paso * i, pz = az + dz * paso * i;
       for (const s of [-0.5, 0.5]) {
-        pos.set(ax + dx * paso * i + nx * r.prof * s, ALTO_RACK / 2, az + dz * paso * i + nz * r.prof * s);
-        m4.compose(pos, q, esc.set(1, 1, 1)); parantes.setMatrixAt(iPar++, m4);
+        if (!real(r)) {   // Dep. 15 y 1: parante como antes (grueso, gris, de alto fijo)
+          pos.set(px + nx * r.prof * s, ALTO_RACK / 2, pz + nz * r.prof * s);
+          m4.compose(pos, q, esc.set(0.06 / 0.032, ALTO_RACK, 0.06 / 0.026)); parantes.setMatrixAt(iPar, m4);
+          parantes.setColorAt(iPar++, col.set(GRIS_PARANTE_VIEJO)); continue;
+        }
+        pos.set(px + nx * r.prof * s, altoR / 2, pz + nz * r.prof * s);
+        m4.compose(pos, q, esc.set(1, altoR - PISO, 1)); parantes.setMatrixAt(iPar, m4); parantes.setColorAt(iPar++, col.set(AZUL_PARANTE));
+        if (s * 2 !== r.ladoPareja) {
+          pos.set(px + nx * r.prof * s, PISO + 0.2 * MU, pz + nz * r.prof * s);
+          m4.compose(pos, q, esc.set(1, 1, 1)); protectores.setMatrixAt(iProt++, m4);
+        }
       }
+      if (!real(r)) continue;
+      const punto = (s, y) => new THREE.Vector3(px + nx * r.prof * s, y, pz + nz * r.prof * s);
+      const y0 = PISO + 0.15 * MU, y1 = altoR - 0.1 * MU, tramo = (y1 - y0) / paneles;
+      barraBastidor(punto(-0.5, y0), punto(0.5, y0)); barraBastidor(punto(-0.5, y1), punto(0.5, y1));
+      for (let k = 0; k < paneles; k++) {
+        const s0 = k % 2 ? 0.5 : -0.5;
+        barraBastidor(punto(s0, y0 + k * tramo), punto(-s0, y0 + (k + 1) * tramo));
+      }
+    }
+    // Línea amarilla en el piso a lo largo de cada lado con pasillo
+    for (const s of [-1, 1]) {
+      if (!real(r) || s === r.ladoPareja) continue;
+      const off = r.prof / 2 + 0.3 * MU;
+      const linea = new THREE.Mesh(new THREE.PlaneGeometry(largo, 0.1 * MU), matLineaPiso);
+      linea.rotation.set(-Math.PI / 2, 0, ang);
+      linea.position.set((ax + bx) / 2 + nx * off * s, 0.074, (az + bz) / 2 + nz * off * s); scene.add(linea);
     }
     for (let i = 0; i < r.bahias; i++) {
       const cx = ax + dx * paso * (i + 0.5), cz = az + dz * paso * (i + 0.5);
@@ -565,13 +678,18 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
         franja.rotation.set(-Math.PI / 2, 0, ang); franja.position.set(cx, 0.075, cz); franja.receiveShadow = true; scene.add(franja);
       }
       for (let n = 0; n < r.niveles; n++) {
-        const y = 0.12 + n * h;
+        const y = nivelY(n, r);
         const sinNivel = puente && n < NIV_PUENTE;
-        if (!sinNivel) {
-          col.set(puente && n === NIV_PUENTE ? AMARILLO : COLOR[r.dep]);   // dintel del puente en amarillo
+        if (!sinNivel && (n > 0 || !real(r))) {   // Dep. 3: el nivel 1 va en el piso, sin travesaño
+          col.set(puente && n === NIV_PUENTE ? AMARILLO : real(r) ? NARANJA_TRAV : COLOR[r.dep]);   // dintel del puente en amarillo
+          const grosor = real(r) ? esc.set(paso, 1, 1) : esc.set(paso, 0.07 / 0.036, 0.05 / 0.016);   // Dep. 15 y 1: travesaño como antes
           for (const s of [-0.5, 0.5]) {
             pos.set(cx + nx * r.prof * s, y, cz + nz * r.prof * s);
-            m4.compose(pos, q, esc.set(paso, 1, 1)); largueros.setMatrixAt(iLar, m4); largueros.setColorAt(iLar++, col);
+            m4.compose(pos, q, grosor); largueros.setMatrixAt(iLar, m4); largueros.setColorAt(iLar++, col);
+          }
+          if (n === 1 && real(r) && !TRAVESANOS_DEP3[r.letra]) {   // nivel 2 de picking (solo Dep. 3): estante de chapa entre los travesaños, como en los videos
+            pos.set(cx, y + 0.02, cz);
+            m4.compose(pos, q, esc.set(paso * 0.99, 1, r.prof)); estantes.setMatrixAt(iEst++, m4);
           }
         }
         // Nivel 1 abajo; la posición sigue el sentido de las flechas del plano.
@@ -581,17 +699,21 @@ window.__iniciar3D = () => {   // en la web arranca cuando llega el stock de Fir
         if (!pals) continue;
         if (sinNivel) enPuente.push(lugar);   // se dibuja igual para que no se pierda, pero queda marcado
         ocup[r.dep][0]++;
-        const altoP = h * 0.72;
+        // Alto de la carga: el hueco hasta el travesaño de arriba menos ~0,3 m de luz (máx. 1,35 m, como un pallet armado)
+        const hueco = n + 1 < r.niveles ? nivelY(n + 1, r) - y : altoRackDe(r) - y;
+        const altoP = real(r) ? Math.min(hueco - 0.3 * MU, 1.35 * MU) : ALTO_RACK / r.niveles * 0.72;
         items.push({ lugar, tipo: "rack", dep: r.dep, letra: r.letra, pos: nPos, niv: n + 1, pals, enPuente: sinNivel,
-          x: cx, y: y + 0.04 + altoP / 2, z: cz, sx: paso * 0.86, sy: altoP, sz: r.prof * 0.85, ang });
+          x: cx, y: y + (!real(r) ? 0.04 : n ? 0.03 : 0.01) + altoP / 2, z: cz, sx: paso * 0.86, sy: altoP, sz: r.prof * 0.85, ang });
       }
     }
-    const ex = r.ladoEtiqueta === "fin" ? bx + dx * 0.9 : ax - dx * 0.9;
-    const ez = r.ladoEtiqueta === "fin" ? bz + dz * 0.9 : az - dz * 0.9;
-    etiquetas.push(cartel(r.letra, r.enSistema ? COLOR[r.dep] : 0x9AA3A0, ex, ALTO_RACK + 0.35, ez, 0.9));   // gris: pasillo del plano que no existe en el sistema
+    // Con pareja espalda con espalda, cada cartel se corre hacia su pasillo para que los dos queden lado a lado (como en los videos)
+    const corre = r.dep === "dep3" && r.ladoPareja ? -r.ladoPareja * 0.55 : 0;
+    const ex = (r.ladoEtiqueta === "fin" ? bx + dx * 0.9 : ax - dx * 0.9) + nx * corre;
+    const ez = (r.ladoEtiqueta === "fin" ? bz + dz * 0.9 : az - dz * 0.9) + nz * corre;
+    if (r.ladoEtiqueta !== "ninguno") etiquetas.push(cartel(r.letra, r.enSistema ? COLOR[r.dep] : 0x9AA3A0, ex, altoR + 0.35, ez, 0.9));   // gris: pasillo del plano que no existe en el sistema
   });
-  parantes.count = iPar; largueros.count = iLar;
-  [parantes, largueros].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+  parantes.count = iPar; largueros.count = iLar; diagonales.count = iBar; protectores.count = iProt; estantes.count = iEst;
+  [parantes, largueros, diagonales, protectores, estantes].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
 
   // ---- Galpón nuevo (Parque Industrial), al oeste del picking del Dep. 3 (pedido del usuario, 2026-11-26).
   // Sale de la app galpon-racks: planta SOTIC (origen = esquina SO interior, x al Este, y al Norte, en metros) y racks de la
