@@ -3002,18 +3002,23 @@ const txK=t=>String(t??"").trim().replace(/\.0+$/,"").replace(/[^0-9a-z]/gi,"").
 /* cargas ya guardadas con la misma transacción: queda la más reciente, el resto sobra */
 const gasTxDups=()=>{const g={};S.gasoil.forEach(x=>{const k=txK(x.transaccion);if(k)(g[k]=g[k]||[]).push(x)});
   return Object.values(g).filter(a=>a.length>1).flatMap(a=>a.sort((x,y)=>String(y.updatedAt||"").localeCompare(String(x.updatedAt||""))).slice(1))};
-async function parseGasXls(file){const wb=await readBook(file),out=[];
-  const fISO=v=>{if(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);return toISO(v)};
-  const num=v=>typeof v==="number"?v:arNum(v);
+/* sin cellDates: la fecha con hora del surtidor llega como número de Excel y se lee exacta (con Date se corre ~1 minuto) */
+async function parseGasXls(file){await loadXLSX();const wb=XLSX.read(await file.arrayBuffer(),{type:"array"}),out=[];
+  const fISO=v=>{if(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);if(typeof v==="number")return toISO(Math.floor(v));return toISO(v)};
+  const hDe=v=>{if(typeof v==="number"){const m=Math.floor((v-Math.floor(v))*1440+1e-6)%1440;return pad(Math.floor(m/60))+":"+pad(m%60)}const t=String(v||"").match(/(\d{1,2}):(\d{2})/);return t?pad(t[1])+":"+t[2]:""};
   for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:""});
     /* el «Reporte de Consumos» del surtidor trae encabezado de usuario y filtros: busco la fila de títulos en las primeras 40 */
     const hi=rows.slice(0,40).findIndex(r=>{const h=r.map(normH);return h.some(x=>/litro|lts|^cantidad$/.test(x))&&h.some(x=>/patente|dominio|unidad|camion|odometro/.test(x))});if(hi<0)continue;
     const H=rows[hi].map(normH),ix=(...res)=>{for(const re of res){const i=H.findIndex(h=>re.test(h));if(i>=0)return i}return-1};
-    const I={tx:ix(/transacci/),f:ix(/^fecha de inicio$/,/^fecha$/,/fecha/),h:ix(/^hora inicio$/,/^hora$/),pat:ix(/^patente$/,/dominio/),cam:ix(/^unidades?$/,/camion|vehiculo|movil/),int:ix(/^main id$/,/interno/),cho:ix(/chofer|conductor|operador/),km:ix(/^odometro$/,/kilometraje/,/^km$/),kmt:ix(/^km trans/),l:ix(/litro|lts/,/^cantidad$/),p:ix(/precio/),imp:ix(/importe|monto/),dep:ix(/^departamentos?$/),el:ix(/^eliminado$/),obs:ix(/obs|nota|detalle/),lug:ix(/lugar|estacion/)};
+    /* formato nuevo («Reporte de Transacciones», dic-2026): decimales con punto, «N° de referencia» es la transacción y «ID en consola» el número viejo */
+    const nuevo=H.includes("unidad de medida")||H.some(h=>/referencia/.test(h));
+    const num=v=>typeof v==="number"?v:nuevo&&/^\s*-?\d+(\.\d+)?\s*$/.test(String(v))?Number(v):arNum(v);
+    const I={tx:ix(/referencia/,/transacci/),txOld:nuevo?ix(/^id en consola$/):-1,f:ix(/^fecha de inicio$/,/^fecha$/,/fecha/),h:ix(/^hora inicio$/,/^hora$/),pat:ix(/^patente$/,/dominio/),cam:ix(/^unidad(es)?$/,/camion|vehiculo|movil/),int:ix(/^main id$/,/interno/),cho:ix(/chofer|conductor|operador/),km:ix(/^odometro$/,/kilometraje/,/^km$/),kmt:ix(/^km trans/,/^km de vehiculo en consola$/),l:ix(/^litros?$/,/^(?!.*preautoriz).*(litro|lts)/,/^cantidad$/),p:ix(/precio/),imp:ix(/importe|monto/),dep:ix(/^departamentos?$/),el:ix(/^eliminado$/),obs:ix(/obs|nota|detalle/),lug:ix(/lugar|estacion/)};
     rows.slice(hi+1).forEach((r,i)=>{const v=k=>I[k]>=0?r[I[k]]:"";const l=num(v("l"));if(!l||l<=0)return;if(String(v("el")).trim()==="1")return;
       const cho=String(v("cho")||"").trim();
-      out.push({fila:hi+i+2,tx:String(v("tx")||"").trim(),fecha:fISO(v("f"))||today(),hora:String(v("h")||"").slice(0,5),patTxt:String(v("pat")||"").trim(),camTxt:String(v("cam")||"").trim(),intTxt:String(v("int")||"").trim(),choTxt:/^n\/?a/i.test(cho)?"":cho,
-        km:num(v("km"))||null,kmTrans:num(v("kmt"))||null,litros:Math.round(l*1000)/1000,precio:num(v("p")),importe:num(v("imp")),dep:String(v("dep")||"").trim(),obs:String(v("obs")||"").trim(),
+      const odo=num(v("km"));
+      out.push({fila:hi+i+2,tx:String(v("tx")||"").trim(),txOld:String(v("txOld")||"").trim(),fecha:fISO(v("f"))||today(),hora:I.h>=0?hDe(v("h")):hDe(v("f")),patTxt:String(v("pat")||"").trim(),camTxt:String(v("cam")||"").trim(),intTxt:String(v("int")||"").trim(),choTxt:/^n\/?a/i.test(cho)?"":cho,
+        km:odo&&odo>10?odo:null,kmTrans:num(v("kmt"))||null,litros:Math.round(l*1000)/1000,precio:num(v("p")),importe:num(v("imp")),dep:String(v("dep")||"").trim(),obs:String(v("obs")||"").trim(),
         lugar:/estaci|ypf|shell|axion|puma/i.test(String(v("lug")))?"Estación de servicio":"Surtidor propio",estacion:/estaci|ypf|shell|axion|puma/i.test(String(v("lug")))?String(v("lug")).trim():""})})}
   if(!out.length)throw new Error("columnas");return out}
 function formGasImp(){let rows=[];const cfg=gasCfg();
@@ -3025,9 +3030,9 @@ function formGasImp(){let rows=[];const cfg=gasCfg();
     rows.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)||String(a.hora).localeCompare(String(b.hora))||(a.km||0)-(b.km||0)).forEach(r=>{r.st="ok";r.msg="";r.sal="";r.prev=null;const k=txK(r.tx);
       if(k&&ultTx[k]!==rows.indexOf(r)){r.st="dup";r.msg="Transacción repetida en el archivo: se carga una sola vez";return}
       if(r.camionId==="__skip"){r.st="skip";r.msg=r.dep&&r.dep.toUpperCase()!=="PORTAL"?"Departamento "+r.dep:"No es de la flota";return}
-      const pat=r.camionId==="__new"||!r.camionId?(r.patTxt||r.camTxt):(get("camiones",r.camionId)||{}).patente;r.prev=k?yaTx[k]||get("gasoil","gt-"+k.toLowerCase()):null;
+      const pat=r.camionId==="__new"||!r.camionId?(r.patTxt||r.camTxt):(get("camiones",r.camionId)||{}).patente;const kOld=txK(r.txOld);r.prev=(k?yaTx[k]||get("gasoil","gt-"+k.toLowerCase()):null)||(kOld?yaTx[kOld]||get("gasoil","gt-"+kOld.toLowerCase()):null);
       r.id=r.prev?r.prev.id:k?"gt-"+k.toLowerCase():gasId(r.fecha,pat,r.km,r.litros);
-      if(r.prev){r.st="upd";r.msg="La transacción "+r.tx+" ya estaba: se pisa con esta, queda una sola";if(r.camionId&&!r.camionId.startsWith("__"))r.sal=(gasSalAuto({camionId:r.camionId,fecha:r.fecha})||{}).id||"";return}
+      if(r.prev){r.st="upd";r.msg=txK(r.prev.transaccion)===k?"La referencia "+r.tx+" ya estaba: se pisa con esta, queda una sola":"Ya estaba cargada como transacción "+r.prev.transaccion+": se actualiza al nº de referencia "+r.tx+", queda una sola";if(r.camionId&&!r.camionId.startsWith("__"))r.sal=(gasSalAuto({camionId:r.camionId,fecha:r.fecha})||{}).id||"";return}
       if(!r.camionId){r.st="pend";r.msg="Patente que no está en la flota: se importa igual y se relaciona sola cuando la agregues";if(get("gasoil",r.id)){r.st="dup";r.msg="Ya estaba cargada"}return}
       if(get("gasoil",r.id)){r.st="dup";r.msg="Ya estaba cargada";return}
       if(r.camionId==="__new"){r.msg="Se agrega a la flota";return}
@@ -3035,7 +3040,7 @@ function formGasImp(){let rows=[];const cfg=gasCfg();
       else if(r.km&&last[r.camionId]&&r.km<last[r.camionId]){r.st="warn";r.msg="Odómetro menor que la carga anterior ("+fN(last[r.camionId])+" km)"}
       if(r.km)last[r.camionId]=Math.max(last[r.camionId]||0,r.km);
       const s=gasSalAuto({camionId:r.camionId,fecha:r.fecha});r.sal=s?s.id:""})};
-  const draw=()=>{const box=$("f_sum");if(!rows.length){box.innerHTML='<span class="mu">Subí el <b>Reporte de Consumos</b> tal cual sale del surtidor (o una planilla con Fecha · Patente · Odómetro · Litros). Se toman: transacción, fecha y hora, patente, <b>cantidad (litros)</b>, <b>odómetro</b> y km recorridos. El precio del litro es el fijo: <b>'+fM(cfg.precio)+'</b>. <a href="#" data-act="gas-tpl">Bajar plantilla simple</a></span>';return}
+  const draw=()=>{const box=$("f_sum");if(!rows.length){box.innerHTML='<span class="mu">Subí el <b>Reporte de Consumos</b> tal cual sale del surtidor (o una planilla con Fecha · Patente · Odómetro · Litros). Sirve el formato nuevo (<b>Reporte de Transacciones</b>) y el anterior. Se toman: <b>nº de referencia</b> (antes «transacción»), fecha y hora, patente, <b>cantidad (litros)</b>, <b>odómetro</b> y km recorridos. El precio del litro es el fijo: <b>'+fM(cfg.precio)+'</b>. <a href="#" data-act="gas-tpl">Bajar plantilla simple</a></span>';return}
     check();const ok=rows.filter(r=>r.st==="ok"||r.st==="warn"||r.st==="pend"),L=ok.reduce((t,r)=>t+r.litros,0),M=ok.reduce((t,r)=>t+(impDe(r)||0),0),cnt=k=>rows.filter(r=>r.st===k).length;
     box.innerHTML='<div class="sumrow"><span><b>'+rows.length+'</b> cargas en el archivo</span><span><b>'+ok.length+'</b> nuevas · <b>'+fL(L)+'</b> · <b>'+fM(M)+'</b></span>'+(cnt("upd")?'<span><b>'+cnt("upd")+'</b> ya estaban: se pisan</span>':"")+(cnt("dup")?'<span>'+cnt("dup")+' repetidas, no se cargan</span>':"")+(cnt("skip")?'<span>'+cnt("skip")+' omitidas</span>':"")+(cnt("pend")?'<span><b>'+cnt("pend")+'</b> con patente fuera de la flota</span>':"")+'<span>'+ok.filter(r=>r.camionId&&!r.sal).length+' esperando su orden de carga</span></div>'
       +'<div class="banner" style="margin:0 0 8px">'+IC.check+' Se importa todo de una. Cada carga se relaciona <b>sola</b> con la orden de carga o el viaje de su patente: si la orden todavía no está emitida, queda esperando y se asigna en cuanto la emitas.</div>'
@@ -3055,7 +3060,7 @@ function formGasImp(){let rows=[];const cfg=gasCfg();
       const ok=rows.filter(r=>r.st==="ok"||r.st==="warn"||r.st==="pend"||r.st==="upd"),now=new Date().toISOString(),nuevos={};
       for(const r of ok.filter(r=>r.camionId==="__new")){const ident=(r.patTxt||r.camTxt).toUpperCase(),k=normPat(ident);if(!nuevos[k]){const c=camByTxt(ident);nuevos[k]=c?c.id:await write("camiones",null,{patente:ident,modelo:r.camTxt,tipo:/autoelev/i.test(r.camTxt)?"Otro":/hilux|camioneta|pick/i.test(r.camTxt)?"Utilitario":"Otro",estado:"Disponible",obs:"Agregado desde el Reporte de Consumos"+(r.patTxt?"":" (sin patente)")})}r.camionId=nuevos[k]}
       for(const r of ok){const pr=precioDe(r),p=r.prev||{},extra={};if(p.salidaId!==undefined)extra.salidaId=p.salidaId;if(p.foto)extra.foto=p.foto;
-        await C("gasoil").doc(r.id).set(Object.assign({fecha:r.fecha,hora:r.hora||"",camionId:r.camionId||"",patente:(r.patTxt||r.camTxt||"").toUpperCase(),unidad:r.camTxt||"",choferId:r.choferId||p.choferId||"",km:r.km||null,kmTrans:r.kmTrans||null,litros:r.litros,precio:pr,importe:pr?Math.round(r.litros*pr*100)/100:(r.importe??null),lugar:r.lugar,estacion:r.estacion,obs:r.obs||p.obs||"",transaccion:r.tx||"",origen:"Reporte de Consumos",createdAt:p.createdAt||now,createdBy:p.createdBy||uid,updatedAt:now},extra))}
+        await C("gasoil").doc(r.id).set(Object.assign({fecha:r.fecha,hora:r.hora||"",camionId:r.camionId||"",patente:(r.patTxt||r.camTxt||"").toUpperCase(),unidad:r.camTxt||"",choferId:r.choferId||p.choferId||"",km:r.km||null,kmTrans:r.kmTrans||null,litros:r.litros,precio:pr,importe:pr?Math.round(r.litros*pr*100)/100:(r.importe??null),lugar:r.lugar,estacion:r.estacion,obs:r.obs||p.obs||"",transaccion:r.tx||"",idConsola:r.txOld||p.idConsola||"",origen:"Reporte de Consumos",createdAt:p.createdAt||now,createdBy:p.createdBy||uid,updatedAt:now},extra))}
       const esp=ok.filter(r=>r.camionId&&!gasSalAuto({camionId:r.camionId,fecha:r.fecha})).length,pis=ok.filter(r=>r.st==="upd").length;
       MF.ok=pl(ok.length-pis,"carga nueva","cargas nuevas")+(pis?" · "+pis+" ya estaban y se pisaron":"")+" · "+fL(ok.reduce((t,r)=>t+r.litros,0))+(esp?" · "+esp+" esperan su orden de carga":"")+(Object.keys(nuevos).length?" · "+pl(Object.keys(nuevos).length,"vehículo agregado","vehículos agregados")+" a la flota":"")}});
 }
