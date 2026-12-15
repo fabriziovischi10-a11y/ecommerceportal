@@ -248,6 +248,15 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
 .tcard.win{border:2px solid var(--yellow)}
 .hlabel{margin:0 0 10px!important;font-weight:700;opacity:1!important;color:var(--yellow)}
 .tsect{margin-bottom:22px}
+.tx-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tx-intro{margin-bottom:12px}.tx-tit{font-size:19px;margin:0 0 6px}
+.tx-tabla{overflow-x:auto;padding:6px}.tx-tabla table{width:100%;border-collapse:collapse;font-size:15px}
+.tx-tabla th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tx-tabla td{padding:9px 10px;border-bottom:1px solid var(--soft);vertical-align:top}
+.tx-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tx-pos{color:var(--muted);width:28px}
+.tx-sug{background:#FFF8D6}.tx-off td{color:var(--muted)}.tx-flag{font-size:13px;color:var(--warn);margin-top:3px}
+.tx-badge{display:inline-block;background:var(--yellow);color:#16264D;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;margin-left:6px}
+.tx-pie{margin-top:12px}
 .tsh{display:flex;align-items:center;gap:10px;margin:6px 2px 10px}
 .tsh b{font-family:"Barlow Condensed",sans-serif;font-size:22px}
 .tsh small{color:var(--muted);font-weight:600;margin-left:auto}
@@ -363,6 +372,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
 <div class="wrap">
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="ranking" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 6h3a3 3 0 0 1-3 4M7 6H4a3 3 0 0 0 3 4"/></svg>Ranking</button>
+    <button role="tab" data-tab="tms" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Del TMS</button>
     <button role="tab" data-tab="cargar" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Cargar</button>
     <button role="tab" data-tab="registros" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Registros</button>
     <button role="tab" data-tab="equipos" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.7 5 5.8"/></svg>Equipos</button>
@@ -413,6 +423,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
     const app=firebase.app();
     const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:FIRESTORE_DATABASE_ID});
     const fs=new firebase.firestore.Firestore(app,modular);
+    window.__premioFS=fs;
     try{ fs.settings({experimentalAutoDetectLongPolling:true,ignoreUndefinedProperties:true,merge:true}); }catch(e){}
     return { collection:c=>fs.collection(RAIZ+c), doc:p=>fs.doc(RAIZ+p) };
   }
@@ -554,6 +565,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
     if(!state.db){ v.innerHTML=""; return; }
     if(!state.configLoaded){ v.innerHTML=`<div class="empty">Cargando…</div>`; return; }
     if(state.tab==="ranking") { v.innerHTML = viewRanking(); wireRanking(); }
+    else if(state.tab==="tms") { v.innerHTML = viewTms(); wireTms(); }
     else if(state.tab==="cargar") { v.innerHTML = viewForm(); wireForm(); }
     else if(state.tab==="registros") { v.innerHTML = viewRecords(); wireRecords(); }
     else if(state.tab==="equipos") { v.innerHTML = viewEquipos(); wireEquipos(); }
@@ -1147,6 +1159,116 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
   }
   render();
   init();
+  // ===== Pestaña «Del TMS»: candidatos a premiar con datos reales (SOLO LECTURA) =====
+  // Lee el TMS (hojaruta/datos), Asistencia y Monitoreo del mismo Firebase. No escribe nada ni cambia el puntaje cargado.
+  const TMSX = {mes:null, cargando:false, error:null, d:null, tarea:"chofer"};
+  const MIN_ACTIVIDAD = 3;                      // menos de 3 viajes/recepciones: «pocos datos», no se sugiere
+  const MIN_VALIDO = 3, MAX_VALIDO = 600;       // minutos de carga/control fuera de este rango se descartan
+  const normN = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z ]/g," ").split(/\s+/).filter(w=>w.length>1);
+  // mismo nombre escrito distinto («Ruiz, Diego Mauricio» / «RUIZ DIEGO MAURICIO»): todas las palabras del más corto están en el más largo (mínimo 2)
+  const mismaPersona = (a,b) => { const A=normN(a), B=normN(b); const [c,l]=A.length<=B.length?[A,B]:[B,A]; return c.length>=2 && c.every(w=>l.includes(w)); };
+  const minEntre = (a,b,pausas) => {
+    if(!a||!b) return null;
+    const ini=+new Date(a), fin=+new Date(b); if(!(fin>ini)) return null;
+    const p=(pausas||[]).reduce((t,x)=>{ const i=Math.max(ini,+new Date(x.ini)), f=Math.min(fin,+new Date(x.fin||x.ini)); return t+Math.max(0,f-i); },0);
+    const m=(fin-ini-p)/6e4; return m>=MIN_VALIDO && m<=MAX_VALIDO ? m : null;
+  };
+  async function tmsLeer(mes){
+    const fs=window.__premioFS; if(!fs) throw new Error("sin conexión");
+    const [y,m]=mes.split("-").map(Number), desde=mes+"-01", hasta=mes+"-31";
+    const t0=new Date(y,m-1,1).getTime(), t1=new Date(y,m,1).getTime();
+    const todos = async ref => (await ref.get()).docs.map(d=>({id:d.id,...d.data()}));
+    const R="hojaruta/datos/";
+    const [salidas, choferes, personal, recepciones, regs, incid] = await Promise.all([
+      todos(fs.collection(R+"salidas").where("fecha",">=",desde).where("fecha","<=",hasta)),
+      todos(fs.collection(R+"choferes")), todos(fs.collection(R+"personal")),
+      todos(fs.collection(R+"recepciones").where("fecha",">=",desde).where("fecha","<=",hasta)),
+      todos(fs.collection("asistencia/datos/registros")).catch(()=>null),
+      todos(fs.collection("monitoreo/datos/incidentes").where("ts",">=",t0).where("ts","<",t1)).catch(()=>null)]);
+    const ids=salidas.filter(s=>s.estado==="Finalizada").map(s=>s.id), cargas=[];
+    for(let i=0;i<ids.length;i+=30) cargas.push(...await todos(fs.collection(R+"cargas").where("salidaId","in",ids.slice(i,i+30))));
+    return {salidas, choferes, personal, recepciones, regs, incid, cargas, desde, hasta};
+  }
+  // por tarea: {id: {nombre, n, v:{indicador: valor}}} con los números del mes
+  function tmsCalcular(D){
+    const nom={}; [...D.choferes,...D.personal].forEach(p=>nom[p.id]=p.nombre);
+    const porSal={}; D.cargas.forEach(c=>{ const s=porSal[c.salidaId]=porSal[c.salidaId]||{cli:0,imp:0}; (c.items||[]).forEach(it=>{ s.cli++; (it.facturas||[]).forEach(f=>s.imp+=+f.total||0); }); });
+    const T={chofer:{},cobrador:{},carga:{},controladores:{},sucursales:{},recepcion:{}};
+    const acum=(mapa,id,f)=>{ if(!id) return; const x=mapa[id]=mapa[id]||{nombre:nom[id]||id,n:0,v:{},l:{}}; x.n++; f(x); };
+    const sum=(x,k,v)=>{ if(v!=null) x.v[k]=(x.v[k]||0)+v; };
+    const lista=(x,k,v)=>{ if(v!=null) (x.l[k]=x.l[k]||[]).push(v); };
+    D.salidas.filter(s=>s.estado==="Finalizada").forEach(s=>{
+      const ps=porSal[s.id]||{cli:0,imp:0}, suc=s.canal==="Sucursales";
+      acum(T[suc?"sucursales":"chofer"], s.choferId, x=>{ sum(x,"viajes",1); sum(x,"km",+s.kmViaje||0); sum(x,"hoja",s.hojaEmitida?1:0);
+        if(suc) sum(x,"sucursales",(s.sucursalIds||[]).length); else sum(x,"clientes",ps.cli); });
+      if(!suc) acum(T.cobrador, s.cobradorId, x=>{ sum(x,"viajes",1); sum(x,"clientes",ps.cli); sum(x,"importe",ps.imp); });
+      const mc=minEntre(s.cargaInicio,s.cargaFin,s.pausas);
+      (s.equipoIds||[]).forEach(pid=>acum(T.carga, pid, x=>{ sum(x,"viajes",1); lista(x,"min",mc); }));
+      acum(T.controladores, s.controladorId, x=>{ sum(x,"viajes",1); lista(x,"min",minEntre(s.ctrlInicio,s.ctrlFin,s.pausas)); });
+    });
+    D.recepciones.forEach(r=>{ const q=String(r.recibioId||r.firmaNombre||"").trim(); if(!q) return;
+      acum(T.recepcion, q.toUpperCase(), x=>{ x.nombre=q; sum(x,"recepciones",1); sum(x,"pallets",+r.pallets||+r.palletCant||0); sum(x,"completas",r.firmado&&(r.nFotos||0)>0?1:0); }); });
+    Object.values(T).forEach(mapa=>Object.values(mapa).forEach(x=>{
+      Object.entries(x.l).forEach(([k,a])=>{ x.v[k]=a.reduce((p,c)=>p+c,0)/a.length; });
+      if(x.v.hoja!=null) x.v.hoja=x.v.hoja/x.n*100;
+      if(x.v.completas!=null) x.v.completas=x.v.completas/x.n*100;
+    }));
+    return T;
+  }
+  // [clave, título, sentido (1 = más es mejor, -1 = menos es mejor), decimales, escala/unidad]
+  const TMS_TAREAS = {
+    chofer:        {nombre:"Chofer", unidad:"viajes", ind:[["viajes","Viajes",1,0],["clientes","Clientes",1,0],["km","Km",1,0],["hoja","Con hoja de ruta",1,0,"%"]]},
+    cobrador:      {nombre:"Cobrador", unidad:"viajes", ind:[["viajes","Viajes",1,0],["clientes","Clientes",1,0],["importe","Facturado ($ M)",1,1,1e6]]},
+    carga:         {nombre:"Carga de camiones", unidad:"viajes", ind:[["viajes","Camiones cargados",1,0],["min","Min. por carga",-1,0]]},
+    controladores: {nombre:"Controladores", unidad:"viajes", ind:[["viajes","Viajes controlados",1,0],["min","Min. por control",-1,0]]},
+    sucursales:    {nombre:"Sucursales", unidad:"viajes", ind:[["viajes","Envíos",1,0],["sucursales","Sucursales",1,0],["km","Km",1,0]]},
+    recepcion:     {nombre:"Recepción", unidad:"recepciones", ind:[["recepciones","Recepciones",1,0],["pallets","Pallets",1,0],["completas","Con firma y foto",1,0,"%"]]},
+  };
+  // requisitos del mes: ausencias sin justificar (Asistencia) e incidentes (Monitoreo). La enfermedad se muestra pero no descuenta.
+  function requisitos(nombre, D){
+    const delMes=tipo=>(D.regs||[]).filter(r=>r.tipo===tipo && r.desde<=D.hasta && (r.hasta||r.desde)>=D.desde && mismaPersona(r.empleado,nombre)).reduce((t,r)=>t+(+r.dias||1),0);
+    const aus=delMes("ausencia"), enf=delMes("enfermedad");
+    const inc=(D.incid||[]).filter(i=>(i.personas||[]).some(p=>mismaPersona(p.nombre,nombre))).length;
+    return {aus, enf, inc, ok: aus===0 && inc===0};
+  }
+  // puntaje 0-100: cada indicador contra el mejor del mes (en minutos, el más rápido es el mejor)
+  function tmsRanking(tareaId){
+    const def=TMS_TAREAS[tareaId], base=Object.values(TMSX.d.T[tareaId]||{});
+    const mejor={}; def.ind.forEach(([k,,s])=>{ const vs=base.filter(x=>x.n>=MIN_ACTIVIDAD).map(x=>x.v[k]).filter(v=>v!=null&&v>0); mejor[k]=vs.length?(s===-1?Math.min(...vs):Math.max(...vs)):null; });
+    const filas=base.map(x=>{
+      const ps=def.ind.map(([k,,s])=>{ const v=x.v[k]; if(v==null||!mejor[k]) return null; return s===-1 ? Math.min(mejor[k]/v,1) : Math.min(v/mejor[k],1); }).filter(p=>p!=null);
+      return {...x, puntaje: ps.length ? ps.reduce((a,b)=>a+b,0)/ps.length*100 : null, pocos: x.n<MIN_ACTIVIDAD, req: requisitos(x.nombre, TMSX.d.D)};
+    }).sort((a,b)=>(a.pocos-b.pocos)||((b.puntaje??-1)-(a.puntaje??-1)));
+    const sug=filas.find(x=>!x.pocos && x.req.ok && x.puntaje!=null);
+    return {def, filas, sug};
+  }
+  async function tmsAsegurar(){
+    if(TMSX.cargando || (TMSX.mes===state.month && TMSX.d)) return;
+    TMSX.cargando=true; TMSX.error=null; const mes=state.month;
+    try{ const D=await tmsLeer(mes); TMSX.d={D, T:tmsCalcular(D)}; TMSX.mes=mes; }
+    catch(e){ TMSX.error = /permission|insufficient/i.test(String(e)) ? "Tu usuario no tiene permiso para leer el TMS. Pedile al administrador que te habilite en la Torre." : "No se pudieron leer los datos del TMS ("+(e.message||e)+")."; TMSX.mes=mes; }
+    TMSX.cargando=false; if(state.tab==="tms") render();
+  }
+  function viewTms(){
+    if(TMSX.mes!==state.month || (!TMSX.d && !TMSX.error)){ tmsAsegurar(); return `<div class="empty">Leyendo el TMS de ${esc(monthName(state.month))}…</div>`; }
+    if(TMSX.error) return `<div class="emptyc"><p class="q">Sin datos del TMS</p><p class="hint">${esc(TMSX.error)}</p><button class="chip" data-tmsrec>Volver a intentar</button></div>`;
+    const {def, filas, sug}=tmsRanking(TMSX.tarea), D=TMSX.d.D;
+    const chips=Object.entries(TMS_TAREAS).map(([id,t])=>`<button class="chip" data-tmst="${id}" aria-pressed="${TMSX.tarea===id}">${esc(t.nombre)}</button>`).join("");
+    const val=(v,dec,u)=>v==null?"—":u==="%"?fmt(v,0)+" %":fmt(u?v/u:v,dec);
+    const fila=(x,i)=>{ const r=x.req, avisos=[r.aus?`⚠ ${r.aus} día${r.aus>1?"s":""} de ausencia`:"", r.inc?`⚠ ${r.inc} incidente${r.inc>1?"s":""} en Monitoreo`:"", r.enf?`${r.enf} día${r.enf>1?"s":""} de enfermedad`:"", x.pocos?`pocos datos (menos de ${MIN_ACTIVIDAD} ${def.unidad})`:""].filter(Boolean).join(" · ");
+      return `<tr class="${x===sug?"tx-sug":""}${x.pocos||!r.ok?" tx-off":""}"><td class="tx-pos">${i+1}</td><td><b>${esc(x.nombre)}</b>${x===sug?` <span class="tx-badge">🏆 Para premiar</span>`:""}${avisos?`<div class="tx-flag">${esc(avisos)}</div>`:""}</td>${def.ind.map(([k,,,dec,u])=>`<td class="tx-num">${val(x.v[k],dec,u)}</td>`).join("")}<td class="tx-num"><b>${x.puntaje==null?"—":fmt(x.puntaje,0)}</b></td></tr>`; };
+    const faltan=[D.regs?"":"Asistencia", D.incid?"":"Monitoreo"].filter(Boolean);
+    return `<div class="fchips tx-chips">${chips}</div>
+      <div class="panel tx-intro"><p class="tx-tit">${sug?`🏆 ${esc(def.nombre)}: para premiar, <b>${esc(sug.nombre)}</b>`:`${esc(def.nombre)}: todavía no hay a quién sugerir`}</p>
+      <p class="hint">Datos reales del TMS de ${esc(monthName(state.month))} (solo viajes finalizados). El puntaje compara cada número con el mejor del mes: 100 = el mejor; en minutos, el más rápido. Para sugerirlo tiene que tener al menos ${MIN_ACTIVIDAD} ${def.unidad}, ninguna ausencia sin justificar en Asistencia y ningún incidente en Monitoreo. La enfermedad no descuenta.${faltan.length?` <b>No se pudo leer ${faltan.join(" ni ")}: revisá los requisitos a mano.</b>`:""}</p></div>
+      ${filas.length?`<div class="panel tx-tabla"><table><thead><tr><th>#</th><th>Persona</th>${def.ind.map(([,l])=>`<th>${esc(l)}</th>`).join("")}<th>Puntaje</th></tr></thead><tbody>${filas.map(fila).join("")}</tbody></table></div>`
+        :`<div class="emptyc"><p class="q">Sin movimientos</p><p class="hint">No hay datos de ${esc(def.nombre)} en ${esc(monthName(state.month))}.</p></div>`}
+      <p class="hint tx-pie">Picking y Orden y limpieza no salen del TMS: se siguen cargando en «Cargar». Esta pestaña solo lee; no cambia los puntajes cargados. <button class="chip" data-tmsrec>Volver a leer</button></p>`;
+  }
+  function wireTms(){
+    document.querySelectorAll("[data-tmst]").forEach(b=>b.onclick=()=>{ TMSX.tarea=b.dataset.tmst; render(); });
+    document.querySelectorAll("[data-tmsrec]").forEach(b=>b.onclick=()=>{ TMSX.d=null; TMSX.mes=null; TMSX.error=null; render(); });
+  }
 })();
 </script>
 <!-- Botón para volver al Escritorio Portal -->
