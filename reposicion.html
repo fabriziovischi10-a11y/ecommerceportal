@@ -152,7 +152,17 @@ details summary{cursor:pointer;color:var(--suave);font-weight:700;margin-top:16p
 <script>
 "use strict";
 const RTDB = "https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
-const PRUEBA = !window.PortalAcceso;   // prueba.html: sin login, datos de prueba/ y lo guardado queda en este navegador
+const PRUEBA = /(prueba)\.html$/.test(location.pathname);   // solo prueba.html (sin login, datos de ensayo, lo guardado queda en este navegador)
+// Si en la app real no cargó el ingreso de la Torre (mala señal), NO pasar a modo prueba: avisar y pedir recargar (antes guardaba solo en el celular sin avisar)
+if (!PRUEBA && !window.PortalAcceso) {
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.innerHTML = '<div style="max-width:420px;margin:18vh auto;padding:24px;text-align:center;font:600 17px Figtree,system-ui,sans-serif;color:#fff">'
+      + '<div style="font-size:42px">📶</div><h2 style="margin:10px 0">No se pudo cargar el ingreso</h2>'
+      + '<p style="opacity:.85;font-weight:500">Revisá la señal y volvé a intentar. No cargues nada hasta que abra Reposición.</p>'
+      + '<button onclick="location.reload()" style="margin-top:14px;min-height:52px;padding:0 26px;border:0;border-radius:14px;background:#ffd100;color:#0b1b3d;font:800 17px Figtree,system-ui,sans-serif">Reintentar</button></div>';
+  });
+  throw new Error("acceso-portal.js no cargó");
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = n => Number(n || 0).toLocaleString("es-AR");
