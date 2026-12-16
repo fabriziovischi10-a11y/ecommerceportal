@@ -2080,32 +2080,66 @@ function AdminContenido({ t, db, choferes, setChoferes, zonas, setZonas, factura
   );
 }
 
-/* Modal de reinicio total (mismo comportamiento de siempre). */
+/* Modal de reinicio total. Antes borraba todo con un clic; ahora (2026-12-16): solo administradores de la Torre,
+   hay que escribir BORRAR, se descarga una copia de seguridad en JSON antes de borrar y, si algo falla, se avisa en vez de recargar. */
 function AdminResetModal({ db, onCancelar }) {
+  const [texto, setTexto] = useState("");
+  const [estado, setEstado] = useState("");   // "" | "trabajando" | mensaje de error
+  const esAdmin = !!(window.PortalAcceso && window.PortalAcceso.actual && window.PortalAcceso.actual.admin);
+  const listo = texto.trim().toUpperCase() === "BORRAR" && esAdmin && estado !== "trabajando";
+  const reiniciar = async () => {
+    setEstado("trabajando");
+    const colClientes = db.collection("clientes_por_zona"), colFacturas = db.collection("facturas_por_zona"), colUbic = db.collection("ubicaciones");
+    try {
+      const [mCh, mZo, snapCl, snapFa, snapUb] = await Promise.all([
+        db.doc("meta/choferes").get(), db.doc("meta/zonas").get(), colClientes.get(), colFacturas.get(), colUbic.get()
+      ]);
+      const docs = (snap) => Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+      const copia = { fecha: new Date().toISOString(), meta_choferes: mCh.data() || null, meta_zonas: mZo.data() || null,
+        clientes_por_zona: docs(snapCl), facturas_por_zona: docs(snapFa), ubicaciones: docs(snapUb) };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: "application/json" }));
+      a.download = "ecommerce-copia-antes-de-reiniciar_" + copia.fecha.slice(0, 10) + ".json"; a.click();
+      await db.doc("meta/choferes").delete();
+      await db.doc("meta/zonas").delete();
+      await Promise.all([
+        ...snapCl.docs.map((d) => colClientes.doc(d.id).delete()),
+        ...snapFa.docs.map((d) => colFacturas.doc(d.id).delete()),
+        ...snapUb.docs.map((d) => colUbic.doc(d.id).delete()),
+      ]);
+      window.location.reload();
+    } catch (e) {
+      console.error("Reinicio de datos", e);
+      setEstado("No se pudo terminar el reinicio (" + (e && (e.code || e.message) || "error") + "). Puede haber quedado a medias: revisá los datos y la copia descargada.");
+    }
+  };
   return (
-        <ConfirmModal
-          mensaje="Esto borra TODOS los datos (choferes, zonas, clientes y facturas) y vuelve a cargar los datos de fábrica. ¿Continuar?"
-          textoConfirmar="Sí, reiniciar"
-          onCancelar={onCancelar}
-          onConfirmar={async () => {
-            try {
-              await db.doc("meta/choferes").delete();
-              await db.doc("meta/zonas").delete();
-              const colClientes = db.collection("clientes_por_zona");
-              const colFacturas = db.collection("facturas_por_zona");
-              const colUbic = db.collection("ubicaciones");
-              const [snapCl, snapFa, snapUb] = await Promise.all([
-                colClientes.get(), colFacturas.get(), colUbic.get()
-              ]);
-              await Promise.all([
-                ...snapCl.docs.map((d) => colClientes.doc(d.id).delete()),
-                ...snapFa.docs.map((d) => colFacturas.doc(d.id).delete()),
-                ...snapUb.docs.map((d) => colUbic.doc(d.id).delete()),
-              ]);
-            } catch (e) {}
-            window.location.reload();
-          }}
-        />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(22,32,43,0.55)" }}>
+      <div className="w-full max-w-sm rounded-2xl p-5" style={{ background: "var(--card)" }}>
+        <p className="text-sm leading-relaxed mb-3" style={{ color: "var(--ink)" }}>
+          Esto borra <b>TODOS</b> los datos: choferes, zonas, clientes, facturas y ubicaciones. No se puede deshacer.
+          Antes de borrar se descarga una copia de seguridad.
+        </p>
+        {esAdmin ? (
+          <>
+            <label className="block text-sm mb-1" style={{ color: "var(--ink)" }}>Para confirmar, escribí <b>BORRAR</b>:</label>
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} autoComplete="off" disabled={estado === "trabajando"}
+              className="de-focus w-full mb-3 px-3 py-2.5 rounded-xl" style={{ background: "var(--paper)", color: "var(--ink)", fontSize: 16 }} />
+          </>
+        ) : (
+          <p className="text-sm mb-3" style={{ color: "var(--danger)" }}>Solo un administrador de la Torre de control puede reiniciar los datos.</p>
+        )}
+        {estado && estado !== "trabajando" && <p className="text-sm mb-3" style={{ color: "var(--danger)" }}>{estado}</p>}
+        <div className="flex gap-2">
+          <button onClick={onCancelar} disabled={estado === "trabajando"} className="de-focus flex-1 py-2.5 rounded-xl text-sm font-semibold"
+            style={{ background: "var(--paper)", color: "var(--ink)" }}>Cancelar</button>
+          <button onClick={reiniciar} disabled={!listo} className="de-focus flex-1 py-2.5 rounded-xl text-sm font-semibold"
+            style={{ background: "var(--danger)", color: "white", opacity: listo ? 1 : 0.45 }}>
+            {estado === "trabajando" ? "Borrando…" : "Sí, reiniciar"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
