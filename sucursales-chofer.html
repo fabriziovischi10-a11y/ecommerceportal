@@ -536,7 +536,7 @@ function pintar(){
 }
 document.querySelector("nav.tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (!b) return; if (ES_MOVIL) return; ST.tab = b.dataset.tab; if (ST.tab === "tablero" && !ST.tab2.datos && ST.tab2.periodo !== "rango") cargarTablero(); pintar(); });
 $("vista").addEventListener("input", e => { if (e.target.id !== "buscaChofer") return; ST.busca = e.target.value; $("listaChof").innerHTML = listaChoferes(); });
-$("cambiar").onclick = () => { ST.busca = ""; ST.chofer = null; pintar(); };
+$("cambiar").onclick = () => { ST.busca = ""; ST.chofer = null; if (/[#&]c=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + location.hash.replace(/&?c=[^&]*/, "")); pintar(); };
 $("vista").addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.chofer) { ST.chofer = {id:t.dataset.chofer, nombre:nombreDe(t.dataset.chofer)}; ST.busca = ""; window.scrollTo(0, 0); return pintar(); }
@@ -562,6 +562,9 @@ localStorage.removeItem(K_CHOFER_VIEJO);   // la versión anterior lo recordaba:
   if (ABIERTO) { ST.yo = "Link de choferes"; try { document.getElementById("btn-escritorio").style.display = "none"; } catch (e) {} }
   else if (!PRUEBA) { const d = await PortalAcceso.listo; if (!d) return; ST.yo = d.nombre || d.mail; ST.mail = d.mail || ""; }
   try { await cargarDia(); } catch (e) { return; }
+  // link del TMS por WhatsApp: #k=<clave>&c=<choferId> abre directo los viajes de ese chofer (no se guarda en el celular)
+  const pedido = location.hash.match(/[#&]c=([^&]+)/);
+  if (pedido) { let id = ""; try { id = decodeURIComponent(pedido[1]); } catch (e) {} if (ST.ref.choferes.some(c => c.id === id)) ST.chofer = {id, nombre:nombreDe(id)}; }
   await subirPendientes();
   pintar();
   // se refresca cada 2 minutos (por si el depósito carga viajes o guías nuevas), salvo con la firma abierta o marcando
