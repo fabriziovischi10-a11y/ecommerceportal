@@ -4345,8 +4345,27 @@ function segModal(s){
       box.querySelectorAll("[data-seg]").forEach(b=>b.onclick=()=>{const v=b.dataset.seg;if(v==="all")segCopiar(L.map(e=>e.dest+": "+SEG_URL+e.t).join("\n"),"Links copiados");else{const e=L[Number(v)];if(e)segCopiar(segMsg(e,s),"Mensaje con el link copiado")}})}});
 }
 Object.assign(GACT,{
-  "seg":(el,id)=>{const s=get("salidas",id);if(s)segModal(s)}
+  "seg":(el,id)=>{const s=get("salidas",id);if(s)segModal(s)},
+  "wa-cho":(el,id)=>{const s=get("salidas",id);if(!s)return;const u=sucWaHref(s.choferId,s);if(!u){toast("Todavía no está el link de choferes · probá en 10 minutos");return}window.open(u,"_blank","noopener")}
 });
+/* ===== Link sin mail de Entregas a Sucursales por WhatsApp (2026-12-16) =====
+   La PC publica el link en config/suc_link (sucursales-publico.js); acá no queda escrita la clave. */
+const sucLink=()=>(S.config.find(x=>x.id==="suc_link")||{}).url||"";
+/** Teléfono argentino → 549 + área + número (sin 0 ni 15). "" si no se puede armar: WhatsApp deja elegir el contacto. */
+function waTel(t){let d=String(t||"").replace(/\D/g,"");if(!d)return"";
+  if(d.startsWith("549")&&d.length===13)return d;if(d.startsWith("54")&&d.length===12)return"549"+d.slice(2);
+  d=d.replace(/^0/,"");if(d.length===10)return"549"+d;
+  if(d.length===12)for(const a of[2,3,4])if(d.substr(a,2)==="15")return"549"+d.slice(0,a)+d.slice(a+2);
+  return""}
+function sucWaHref(choferId,s){const url=sucLink();if(!url)return"";const c=get("choferes",choferId)||{},tel=waTel(c.telefono);
+  const pn=String(c.nombre||"").trim().split(/\s+/),nom=pn[1]||pn[0]||"";   // se cargan «Apellido Nombre»
+  const txt="Hola"+(nom?" "+nom:"")+" 👋 Tu viaje a sucursales"+(s&&s.nro?" N° "+nro(s):"")+(s&&s.fecha?" del "+fDL(s.fecha):"")+".\nDesde este link marcás la salida, cada llegada, la descarga y la firma del encargado (no hace falta mail):\n"+url+"\nSi el viaje recién se cargó puede tardar hasta 10 minutos en aparecer.";
+  return"https://wa.me/"+tel+"?text="+encodeURIComponent(txt)}
+function sucWaHtml(choferId,s){
+  if(!choferId)return'<span class="mu">Elegí el chofer para mandarle el link de entregas por WhatsApp.</span>';
+  const u=sucWaHref(choferId,s);if(!u)return'<span class="mu">El link de choferes todavía no está publicado · aparece en hasta 10 minutos.</span>';
+  const c=get("choferes",choferId)||{},tel=waTel(c.telefono);
+  return'<a class="btn sm green" target="_blank" rel="noopener" href="'+esc(u)+'">'+IC.chat+'Mandar link al chofer por WhatsApp</a> <span class="mu" style="font-size:13px">'+(tel?"Va al "+esc(c.telefono):"No tiene teléfono cargado: en WhatsApp elegís el contacto")+'</span>'}
 
 Object.assign(GACT,{
   "ge-env":(el,id)=>{const s=get("salidas",id);if(!s||!canWrite)return;toast("Enviando a GestiEntrega…");geEnviarYAvisar(s)},
@@ -5418,7 +5437,7 @@ function vjAcc(s){const anul=s.estado==="Anulada";let b="";
   if(canWrite&&!anul){if(porSalir(s))b='<button class="btn sm pri w" data-act="salio" data-id="'+s.id+'">'+IC.truck+'Marcar salida</button>';
     else if(s.estado==="En ruta")b='<button class="btn sm pri w" data-act="volvio" data-id="'+s.id+'">Cerrar viaje</button>';
     else if(s.estado==="Finalizada")b='<button class="btn sm" data-act="nc" data-id="'+s.id+'" title="Notas de crédito de la vuelta">'+IC.up+(ncList(s).length?"NC ("+ncList(s).length+")":"Cargar NC")+'</button><button class="btn sm" data-act="informe" data-id="'+s.id+'">Informe</button>'}
-  return b+dots([{a:"open-hoja",id:s.id,i:"file",t:"Abrir hoja de ruta",d:"N° "+nro(s)},{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar viaje",w:1},{a:"seg",id:s.id,i:"up",t:"Links de seguimiento",d:"Para mandar a cada cliente por WhatsApp"},{a:"costos",id:s.id,i:"plus",t:"Costos y combustible",w:1}].concat(s.estado==="Finalizada"?[{a:"nc",id:s.id,i:"up",t:"Notas de crédito",d:ncList(s).length?pl(ncList(s).length,"cargada","cargadas")+" · "+fM(ncTot(s)):"",w:1}]:[]).concat(s.canal==="Preventa"&&["En ruta","Finalizada"].includes(s.estado)?[{a:"ge-env",id:s.id,i:"up",t:s.ge&&!s.ge.error?"Reenviar a GestiEntrega":"Enviar a GestiEntrega",d:s.ge?(s.ge.error?"falló: reintentar":pl(s.ge.facturas||0,"factura","facturas")+" · "+fDL(String(s.ge.at).slice(0,10))):"",w:1}]:[]).concat([{a:"informe",id:s.id,i:"file",t:"Informe del viaje"},
+  return b+dots([{a:"open-hoja",id:s.id,i:"file",t:"Abrir hoja de ruta",d:"N° "+nro(s)},{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar viaje",w:1},{a:"seg",id:s.id,i:"up",t:"Links de seguimiento",d:"Para mandar a cada cliente por WhatsApp"}].concat(s.canal==="Sucursales"?[{a:"wa-cho",id:s.id,i:"chat",t:"Mandar link al chofer",d:"Por WhatsApp · entregas sin mail"}]:[]).concat([{a:"costos",id:s.id,i:"plus",t:"Costos y combustible",w:1}]).concat(s.estado==="Finalizada"?[{a:"nc",id:s.id,i:"up",t:"Notas de crédito",d:ncList(s).length?pl(ncList(s).length,"cargada","cargadas")+" · "+fM(ncTot(s)):"",w:1}]:[]).concat(s.canal==="Preventa"&&["En ruta","Finalizada"].includes(s.estado)?[{a:"ge-env",id:s.id,i:"up",t:s.ge&&!s.ge.error?"Reenviar a GestiEntrega":"Enviar a GestiEntrega",d:s.ge?(s.ge.error?"falló: reintentar":pl(s.ge.facturas||0,"factura","facturas")+" · "+fDL(String(s.ge.at).slice(0,10))):"",w:1}]:[]).concat([{a:"informe",id:s.id,i:"file",t:"Informe del viaje"},
     {a:"nov-sal",id:s.id,i:"alert",t:"Registrar novedad",w:1},"-",{a:"anular",id:s.id,i:"pause",t:"Anular",dng:1,w:1},{a:"del-x",v:"salida",id:s.id,i:"trash",t:"Eliminar",dng:1,w:1}]))}
 VIEWS.viajes=function(){const V=UI.vj,q=(V.q||"").trim(),inR=f=>(!V.desde||f>=V.desde)&&(!V.hasta||f<=V.hasta);
   /* van a Viajes desde que se graba la hoja de ruta: Por salir → En viaje → Volvieron */
@@ -5773,7 +5792,7 @@ function formSal(s,pre){
   openForm({title:fin?"Marcar regreso · N° "+nro(s):s?"Orden de carga N° "+nro(s):"Nueva orden de carga",color:"c-log",values:v,meta:metaOf(s),focus:pre&&pre.focus,ok:fin?"Regreso registrado":s?"Orden actualizada":"Orden de carga emitida",
     advOpen:false,advLabel:"Estado, tiempos de carga y observaciones",saveLabel:s?"Guardar":"Emitir orden de carga",
     fields:[{k:"canal",label:"Para",type:"seg",options:["Preventa","Sucursales"],two:true},{k:"fecha",label:"Fecha",type:"date",req:true},
-      {k:"camionId",label:"Camión / chasis",type:"select",req:true,blank:"Elegí la unidad",options:()=>camOptsDisp(false,sid,v.camionId)},{k:"acopladoId",label:"Acoplado",type:"select",blank:"Sin acoplado",options:()=>camOptsDisp(true,sid,v.acopladoId)},{k:"flotaBox",type:"html",cls:"guiabox"},{k:"choferId",label:"Chofer",type:"select",req:true,blank:"Elegí el chofer",options:()=>perOpts(["Chofer","Chofer y cobrador"])},
+      {k:"camionId",label:"Camión / chasis",type:"select",req:true,blank:"Elegí la unidad",options:()=>camOptsDisp(false,sid,v.camionId)},{k:"acopladoId",label:"Acoplado",type:"select",blank:"Sin acoplado",options:()=>camOptsDisp(true,sid,v.acopladoId)},{k:"flotaBox",type:"html",cls:"guiabox"},{k:"choferId",label:"Chofer",type:"select",req:true,blank:"Elegí el chofer",options:()=>perOpts(["Chofer","Chofer y cobrador"])},{k:"waCho",type:"html",cls:"guiabox wacho"},
       {k:"cobradorId",label:"Cobrador",type:"select",blank:"Sin cobrador",options:()=>perOpts(["Cobrador","Chofer y cobrador"])},
       {k:"ayudanteId",label:"Ayudante",type:"select",blank:"Sin ayudante",options:()=>perOpts().concat([["_mano","✍ Otro · escribir el nombre a mano"]]),help:"Se elige de choferes y cobradores, o se escribe a mano"},
       {k:"ayudanteNom",label:"Nombre del ayudante",ph:"Nombre y apellido"},
@@ -5790,6 +5809,8 @@ function formSal(s,pre){
       {k:"estado",label:"Estado",type:"select",blank:false,adv:1,options:Object.keys(EST).map(k=>[k,EST[k][0]])},{k:"cargaInicio",label:"Inicio de la carga",type:"datetime-local",adv:1},{k:"cargaFin",label:"Fin de la carga",type:"datetime-local",adv:1},{k:"ctrlInicio",label:"Inicio del control",type:"datetime-local",adv:1},{k:"ctrlFin",label:"Fin del control",type:"datetime-local",adv:1},{k:"obs",label:"Observaciones",type:"textarea",two:true,adv:1}],
     extra:s?'<button type="button" class="btn" id="fnov">'+IC.alert+'Novedad</button>':"",
     after:F=>{
+      const waBox=$("f_waCho"),pintaWa=()=>{const can=(F.querySelector('input[name="canal"]:checked')||{}).value;waBox.hidden=can!=="Sucursales";if(!waBox.hidden)waBox.innerHTML=sucWaHtml(F.elements.choferId.value,{id:sid,fecha:F.elements.fecha.value,nro:s&&s.nro})};
+      F.elements.choferId.addEventListener("change",pintaWa);F.elements.fecha.addEventListener("change",pintaWa);F.querySelectorAll('input[name="canal"]').forEach(r=>r.addEventListener("change",pintaWa));pintaWa();
       const box=$("f_destinos"),rec=$("f_rec"),eq=$("f_equipoIds"),gb=$("f_guiasBox"),gck={};
       const zb=$("f_zonasSel"),zsel0=s?(s.zonaIds||[]):((v.zonaIds)||[]);
       const zOrd=(a,b)=>String(a.codigo).localeCompare(String(b.codigo),undefined,{numeric:true});
