@@ -130,9 +130,14 @@ header h1{white-space:nowrap}
 <script>
 "use strict";
 /* ---------- Constantes ---------- */
-const PRUEBA = /(prueba|demo)\.html$/.test(location.pathname);   // solo prueba.html y demo.html (sin login, datos de ensayo, lo guardado queda en este navegador)
+const PRUEBA = /(prueba|demo)\.html$/.test(location.pathname);
+/* SIN LOGIN (2026-12-16): sucursales-chofer.html#k=<clave>. Lee la copia que publica la PC cada 10 min (hojaruta/datos/suc_publico/<clave>)
+   y guarda las marcas en suc_entregas con esa clave (la regla solo deja marcar los viajes de la copia). Sin Tablero. */
+const ABIERTO = !PRUEBA && /sucursales-chofer\.html$/.test(location.pathname);
+const CLAVE = (() => { if (!ABIERTO) return ""; const m = location.hash.match(/k=([0-9a-f]{32})/);
+  try { if (m) localStorage.setItem("suc-clave", m[1]); return m ? m[1] : (localStorage.getItem("suc-clave") || ""); } catch (e) { return m ? m[1] : ""; } })();   // solo prueba.html y demo.html (sin login, datos de ensayo, lo guardado queda en este navegador)
 // Si en la app real no cargó el ingreso de la Torre (mala señal), NO pasar a modo prueba: avisar y pedir recargar (antes guardaba solo en el celular sin avisar)
-if (!PRUEBA && !window.PortalAcceso) {
+if (!PRUEBA && !ABIERTO && !window.PortalAcceso) {
   document.addEventListener("DOMContentLoaded", () => {
     document.body.innerHTML = '<div style="max-width:420px;margin:18vh auto;padding:24px;text-align:center;font:600 17px Figtree,system-ui,sans-serif;color:#fff">'
       + '<div style="font-size:42px">📶</div><h2 style="margin:10px 0">No se pudo cargar el ingreso</h2>'
@@ -168,7 +173,7 @@ const ST = { busca:"", tab:"viajes", yo:"", mail:"", chofer:null, ref:null, sali
   tab2:{periodo:"mes", desde:null, hasta:null, datos:null, cargando:false, error:null} };
 
 /* ---------- Acceso a datos (Firestore real o ensayo local) ---------- */
-const DB = PRUEBA ? dbPrueba() : dbFirestore();
+const DB = PRUEBA ? dbPrueba() : ABIERTO ? dbAbierto() : dbFirestore();
 function dbFirestore(){
   const CFG = {apiKey:"AIzaSyCLP890Q5hyuqSs82vyF0rk9VhEg0pBlCA",authDomain:"ecommerce-e7ab2.firebaseapp.com",projectId:"ecommerce-e7ab2",storageBucket:"ecommerce-e7ab2.firebasestorage.app",messagingSenderId:"237845351422",appId:"1:237845351422:web:6350a5c3e103b088cf4eaf"};
   let fsP = null;
@@ -184,6 +189,7 @@ function dbFirestore(){
   const docs = sn => sn.docs.map(d => ({id:d.id, ...d.data()}));
   const enTrozos = async (col, campo, vals) => { const out = []; for (let i = 0; i < vals.length; i += 30) out.push(...docs(await (await fs()).collection(R + col).where(campo, "in", vals.slice(i, i + 30)).get())); return out; };
   return {
+    fs,
     async ref(){ const f = await fs(); const [a,b,c,d] = await Promise.all(["choferes","personal","sucursales","camiones"].map(n => f.collection(R + n).get().then(docs)));
       return {choferes:[...a, ...b], sucursales:c, camiones:d}; },
     async salidasDia(fecha){ return docs(await (await fs()).collection(R + "salidas").where("fecha", "==", fecha).get()).filter(s => s.canal === "Sucursales" && s.estado !== "Anulada"); },
@@ -192,6 +198,36 @@ function dbFirestore(){
     async registros(desde, hasta){ return docs(await (await fs()).collection(R + "suc_entregas").where("fecha", ">=", desde).where("fecha", "<=", hasta).get()); },
     async guardar(id, datos){ await (await fs()).collection(R + "suc_entregas").doc(id).set(datos, {merge:true}); },
     async borrar(id, ruta){ await (await fs()).collection(R + "suc_entregas").doc(id).update({[ruta]: firebase.firestore.FieldValue.delete(), actualizado:new Date().toISOString()}); },
+  };
+}
+/* Modo sin login: todo sale de la copia publicada; lo que marca este celular se guarda también acá (la copia tarda hasta 10 min) */
+const K_HECHAS = "suc-hechas";
+function dbAbierto(){
+  const base = dbFirestore(), hechas = () => leerLS(K_HECHAS, {});
+  let snapP = null, snapAt = 0;
+  const snap = () => {
+    if (snapP && Date.now() - snapAt < 60000) return snapP;
+    snapAt = Date.now();
+    return snapP = base.fs().then(f => f.doc("hojaruta/datos/suc_publico/" + CLAVE).get()).then(d => {
+      if (!d.exists) throw new Error("El link no es válido o venció. Pedí el link nuevo en el depósito.");
+      return d.data();
+    }).catch(e => { snapP = null; throw e; });
+  };
+  return {
+    async ref(){ const d = await snap(); ST.copiaAt = d.at; return {choferes:d.choferes || [], sucursales:d.sucursales || [], camiones:d.camiones || []}; },
+    async salidasDia(fecha){ const d = await snap(); ST.copiaAt = d.at; return (d.salidas || []).filter(s => s.fecha === fecha); },
+    async salidasRango(desde, hasta){ const d = await snap(); return (d.salidas || []).filter(s => s.fecha >= desde && s.fecha <= hasta); },
+    async guiasDe(ids){ const d = await snap(); return (d.guias || []).filter(g => ids.includes(g.salidaId)); },
+    async registros(){ const d = await snap(), h = hechas(), out = {...(d.reg || {})};
+      // se borran del celular las marcas de más de 2 días
+      const viejo = hoyISO(new Date(Date.now() - 2 * 864e5)); for (const id of Object.keys(h)) if ((h[id].fecha || "") < viejo) delete h[id]; grabarLS(K_HECHAS, h);
+      for (const [id, r] of Object.entries(h)) out[id] = fusionar(out[id] || {}, r);
+      return Object.entries(out).map(([id, r]) => ({id, ...r})); },
+    async guardar(id, datos){ await base.guardar(id, {...datos, k:CLAVE}); const h = hechas(); h[id] = fusionar(h[id] || {}, datos); grabarLS(K_HECHAS, h); },
+    async borrar(id, ruta){
+      await (await base.fs()).collection("hojaruta/datos/suc_entregas").doc(id).set({k:CLAVE, actualizado:new Date().toISOString(), ...ruta.split(".").reduceRight((v, p) => ({[p]: v}), firebase.firestore.FieldValue.delete())}, {merge:true});
+      const h = hechas(), partes = ruta.split("."); let o = h[id]; for (const p of partes.slice(0, -1)) o = o && o[p]; if (o) delete o[partes[partes.length - 1]]; grabarLS(K_HECHAS, h);
+    },
   };
 }
 function dbPrueba(){
@@ -297,7 +333,7 @@ function vistaViajes(){
   const mios = ST.salidas.filter(s => s.choferId === ST.chofer.id);
   const nPend = pendientes().length;
   let h = nPend ? `<div class="pend">⏳ ${nPend} marca(s) guardada(s) en el celular, esperando señal para subirse. <button class="chip" data-accion="subir">Subir ahora</button></div>` : "";
-  h += `<div class="card"><h2>${esc(ST.chofer.nombre)}</h2><div class="suave">${mios.length ? `Tenés ${mios.length} viaje(s) a sucursales.` : "No tenés viajes a sucursales hoy en el TMS."} Marcá cada paso en el momento: la app guarda la hora y la ubicación.</div></div>`;
+  h += `<div class="card"><h2>${esc(ST.chofer.nombre)}</h2><div class="suave">${mios.length ? `Tenés ${mios.length} viaje(s) a sucursales.` : "No tenés viajes a sucursales hoy en el TMS."} Marcá cada paso en el momento: la app guarda la hora y la ubicación.</div>${ABIERTO && ST.copiaAt ? `<div class="suave" style="margin-top:6px;font-size:12px">Lista del TMS de las ${hhmm(ST.copiaAt)} · los viajes nuevos aparecen en hasta 10 minutos.</div>` : ""}</div>`;
   if (!mios.length) return h + `<div class="vacio">Si tenés un viaje y no aparece, pedí en el depósito que lo carguen en el TMS como orden de «Sucursales» a tu nombre.<br><br><button class="chip" data-accion="recargar">Volver a buscar</button></div>`;
   return h + mios.map(vistaUnViaje).join("");
 }
@@ -319,7 +355,7 @@ function vistaParada(s, r, sid, i, gs, salio, enCurso){
   const actual = !p.firma && !bloqueada;   // solo la parada que toca muestra las guías abiertas (2026-12-16)
   if (gsu.length) h += `<details${actual ? " open" : ""}><summary>${gsu.length} guía(s) · ${gsu.reduce((t, g) => t + (+g.unidades || 0), 0)} unidades</summary><ul class="guias">${gsu.map(g => `<li><span>${esc(g.nro)}${g.concepto ? " · " + esc(g.concepto) : ""}</span><span>${esc(g.unidades ?? "")} u.</span></li>`).join("")}</ul></details>`;
   PASOS.forEach(([k, t]) => { if (p[k]) h += `<div style="margin-top:8px"><span class="suave">${t}:</span> <b class="hora" style="font-size:17px">${hhmm(p[k].at)}</b> ${gpsTxt(p[k])}</div>`; });
-  if (p.firma) h += `<div style="margin-top:8px"><span class="suave">Recibió:</span> <b>${esc(p.firma.nombre)}</b> <img class="firma-mini" alt="Firma" src="${esc(p.firma.img)}"></div>`;
+  if (p.firma) h += `<div style="margin-top:8px"><span class="suave">Recibió:</span> <b>${esc(p.firma.nombre)}</b> ${p.firma.img ? `<img class="firma-mini" alt="Firma" src="${esc(p.firma.img)}">` : `<span class="tag ok">✓ firmó</span>`}</div>`;
   else if (sig) h += `<button class="btn prim" style="margin-top:10px" data-marca="${sig[0]}" data-id="${esc(s.id)}" data-suc="${esc(sid)}" ${bloqueada ? "disabled" : ""}>${sig[2]}</button>${!salio ? `<div class="suave" style="margin-top:6px">Primero marcá la salida del parque.</div>` : bloqueada ? `<div class="suave" style="margin-top:6px">Primero terminá la entrega en la otra sucursal.</div>` : ""}`;
   else h += `<button class="btn ok" style="margin-top:10px" data-firmar="${esc(sid)}" data-id="${esc(s.id)}">✍️ Firma de quien recibe</button>`;
   return h + `</div></div>`;
@@ -520,10 +556,12 @@ $("vista").addEventListener("click", e => {
 /* ---------- Arranque ---------- */
 // en el celular (lo usan los choferes) no se muestra el Tablero: solo «Mis viajes». El Tablero se mira desde la PC.
 const ES_MOVIL = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || matchMedia("(pointer:coarse) and (max-width: 820px)").matches;
-if (ES_MOVIL) { document.body.classList.add("movil"); ST.tab = "viajes"; }
+if (ES_MOVIL || ABIERTO) { document.body.classList.add("movil"); ST.tab = "viajes"; }
 localStorage.removeItem(K_CHOFER_VIEJO);   // la versión anterior lo recordaba: se borra
 (async () => {
-  if (!PRUEBA) { const d = await PortalAcceso.listo; if (!d) return; ST.yo = d.nombre || d.mail; ST.mail = d.mail || ""; }
+  if (ABIERTO && !CLAVE) { $("vista").innerHTML = `<div class="vacio">Este link está incompleto.<br>Abrí el link de Entregas a Sucursales que te pasaron en el depósito.</div>`; return; }
+  if (ABIERTO) { ST.yo = "Link de choferes"; try { document.getElementById("btn-escritorio").style.display = "none"; } catch (e) {} }
+  else if (!PRUEBA) { const d = await PortalAcceso.listo; if (!d) return; ST.yo = d.nombre || d.mail; ST.mail = d.mail || ""; }
   try { await cargarDia(); } catch (e) { return; }
   await subirPendientes();
   pintar();
