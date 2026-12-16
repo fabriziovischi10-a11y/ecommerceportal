@@ -1145,7 +1145,13 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
   async function init(){
     let db=null;
     try{ db = await conectarFirebase(); }catch(e){ db=null; }
-    if(!db){ db=makeLocalDb(); setStatus("Sin conexión con la base compartida: los datos se guardan sólo en este teléfono.", true); }
+    // 2026-12-16: antes pasaba a guardar SOLO en el teléfono (los puntajes nunca llegaban al equipo). Ahora no deja cargar: pide reintentar.
+    if(!db){
+      setStatus("No se pudo conectar con la base compartida. Revisá la señal y tocá «Reintentar» (no se cargó nada).", true);
+      const app=document.querySelector("main")||document.body;
+      app.innerHTML='<div style="max-width:420px;margin:12vh auto;padding:24px;text-align:center;font:600 17px system-ui,sans-serif"><div style="font-size:42px">📶</div><h2 style="margin:10px 0">Sin conexión con la base</h2><p style="opacity:.8;font-weight:500">Los puntajes tienen que quedar guardados para todo el equipo. Revisá la señal y volvé a intentar.</p><button onclick="location.reload()" style="margin-top:14px;min-height:52px;padding:0 26px;border:0;border-radius:14px;background:#ffd100;color:#0b1b3d;font:800 17px system-ui,sans-serif">Reintentar</button></div>';
+      return;
+    }
     else setStatus("");
     state.db=db;
     $("#ver").textContent = `Versión 9 · 14/10/2026 · ${db.local?"guardado en este teléfono":"datos compartidos con el equipo"}`;
