@@ -6505,9 +6505,16 @@ function crearDownloads(){return{save:async({filename,data})=>{
   document.body.classList.toggle("ro",!canWrite);
   if(!db){ready=true;render();return}
   const keys=Object.keys(COLS);
+  /* 2026-12-16: cada lista trae como máximo los últimos N registros. Si una llega al tope, se avisa (antes los informes
+     de períodos largos podían salir incompletos sin que nadie se enterara). */
+  const TOPE={},avisarTope=()=>{const L=Object.keys(TOPE).filter(k=>TOPE[k]);let b=document.getElementById("aviso-tope");
+    if(!L.length){if(b)b.remove();return}
+    if(!b){b=document.createElement("div");b.id="aviso-tope";b.setAttribute("role","status");b.style.cssText="position:fixed;right:12px;bottom:12px;z-index:900;max-width:min(420px,92vw);padding:10px 14px;border-radius:12px;background:#3a2a05;border:1px solid #f5a524;color:#fff;font:600 13px Figtree,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer";b.title="Tocá para ocultar";b.onclick=()=>b.remove();document.body.appendChild(b)}
+    b.textContent="⚠ Mostrando solo los registros más recientes de: "+L.map(k=>k+" ("+TOPE[k]+")").join(", ")+". Los informes de períodos largos pueden quedar incompletos."};
   keys.forEach(k=>{let q=db.collection(COLS[k]);
-    q=["salidas","novedades","progsuc","zonadia","cargas","progzon","guias","recepciones","gasoil","gascompras"].includes(k)?q.orderBy("fecha","desc").limit(k==="cargas"?300:1000):q.limit(1000);
-    q.onSnapshot(snap=>{S[k]=snap.docs.map(d=>Object.assign({id:d.id},fsDec(d.data())));if(k==="cz")flattenCz();if(k==="gasoil"||k==="camiones")resolveGasCam();loaded[k]=true;if(!ready&&keys.every(x=>loaded[x]))ready=true;if(ready)schedule()},
+    const lim=k==="cargas"?300:1000;
+    q=["salidas","novedades","progsuc","zonadia","cargas","progzon","guias","recepciones","gasoil","gascompras"].includes(k)?q.orderBy("fecha","desc").limit(lim):q.limit(lim);
+    q.onSnapshot(snap=>{TOPE[k]=snap.size>=lim?lim:0;avisarTope();S[k]=snap.docs.map(d=>Object.assign({id:d.id},fsDec(d.data())));if(k==="cz")flattenCz();if(k==="gasoil"||k==="camiones")resolveGasCam();loaded[k]=true;if(!ready&&keys.every(x=>loaded[x]))ready=true;if(ready)schedule()},
       err=>{console.error(k,err);toast("Se perdió la conexión. Recargá la página.")})});
   setTimeout(()=>{if(!ready){ready=true;render()}},6000);
 })();
