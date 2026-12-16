@@ -246,6 +246,9 @@ async function buscar() {
 }
 function imprimir() { if (!ETQ.length) return; window.print(); }
 window.addEventListener("afterprint", () => {
+  // «afterprint» también salta si se cancela la impresión: se pregunta antes de anotarlas como impresas (2026-12-16)
+  if (!ETQ.length) return;
+  if (!confirm("¿Salieron bien " + (ETQ.length === 1 ? "la etiqueta" : "las " + ETQ.length + " etiquetas") + "?\n\nAceptar = quedan anotadas como impresas.\nCancelar = siguen en pantalla para volver a imprimir.")) { $("nro").focus(); return; }
   // se anotan como impresas en este equipo (para la lista de pálets en piso)
   const ya = impresas(); ETQ.forEach(e => { ya[e.pal] = Date.now(); });
   try { localStorage.setItem("et-impresas", JSON.stringify(ya)); } catch (e) {}
@@ -300,7 +303,9 @@ $("todosAll").onclick = async () => {
 $("todos").onclick = async () => {
   const ya = impresas(), enPantalla = new Set(ETQ.map(e => e.pal)), L = listaPiso().filter(p => !ya[p.pal] && !enPantalla.has(p.pal));
   if (!L.length) { aviso("No quedan pálets sin imprimir en el piso de este depósito.", "ok"); return; }
+  $("todos").disabled = true;   // doble clic agregaba las etiquetas dos veces
   try { await agregar(L.map(p => p.pal).join(" ")); } catch (x) { aviso(x.message, "err"); }
+  $("todos").disabled = false;
 };
 
 $("nro").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); buscar(); } });
