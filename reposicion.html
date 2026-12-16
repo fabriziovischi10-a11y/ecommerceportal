@@ -534,24 +534,61 @@ function pintarCarga() {
        '<div class="pie"><button class="prim grande" data-a="confirmar"' + (cargaLista() ? "" : " disabled") + ">Cargar en la posición</button></div>";
   $("modal").innerHTML = h;
 }
+/* Cola sin señal (2026-12-16): si no hay conexión, la carga queda en el celular (localStorage) y se envía sola al volver la señal.
+   Antes, sin señal, la carga daba error y había que volver a hacerla. */
+const K_PEND = "repo-pendientes";
+const pendientes = () => { try { return JSON.parse(localStorage.getItem(K_PEND) || "[]"); } catch (e) { return []; } };
+const esFallaDeRed = e => e instanceof TypeError || navigator.onLine === false;
+async function escribirOEncolar(ruta, metodo, datos) {
+  try { await escribir(ruta, metodo, datos); return false; }
+  catch (e) {
+    if (PRUEBA || !esFallaDeRed(e)) throw e;
+    const d = JSON.parse(JSON.stringify(datos).replace(/\{"\.sv":"timestamp"\}/g, String(Date.now())));   // hora del celular, no la del envío
+    localStorage.setItem(K_PEND, JSON.stringify(pendientes().concat([{ ruta, metodo, datos: d }])));
+    pintarPendientes(); return true;
+  }
+}
+let enviando = false;
+async function reenviarPendientes() {
+  if (enviando || PRUEBA) return; const L = pendientes(); if (!L.length) return pintarPendientes();
+  enviando = true; let quedan = L.slice();
+  try { for (const p of L) { await escribir(p.ruta, p.metodo, p.datos); quedan = quedan.slice(1); localStorage.setItem(K_PEND, JSON.stringify(quedan)); } }
+  catch (e) { if (!esFallaDeRed(e)) aviso("No se pudo enviar una carga guardada sin señal: " + e.message, "err"); }
+  enviando = false; pintarPendientes();
+  if (!quedan.length && L.length) { aviso("Se enviaron las cargas que habían quedado sin señal.", "ok"); guardarMovs(await leerMovs()); dibujar(); }
+}
+function pintarPendientes() {
+  let b = document.getElementById("repoPend"); const n = pendientes().length;
+  if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "repoPend"; b.setAttribute("role", "status");
+    b.style.cssText = "position:sticky;top:0;z-index:40;margin:8px;padding:12px 14px;border-radius:12px;background:#3a2a05;border:1px solid #f5a524;color:#fff;font:600 15px Figtree,system-ui,sans-serif";
+    document.body.prepend(b); }
+  b.innerHTML = "⏳ " + n + (n === 1 ? " carga guardada" : " cargas guardadas") + " en el celular, esperando señal. <button type=\"button\" style=\"margin-left:8px;min-height:40px;padding:0 14px;border-radius:10px;border:0;background:#ffd100;color:#0b1b3d;font-weight:800\" onclick=\"reenviarPendientes()\">Enviar ahora</button>";
+}
+addEventListener("online", () => reenviarPendientes());
+
 async function confirmarCarga() {
-  if (!cargaLista()) return;
+  if (!cargaLista() || RP.guardando) return;   // RP.guardando: un doble Enter guardaba la carga dos veces
+  RP.guardando = true;
   const pos = destinoPos(), unid = Math.round(+RP.unid), etq = RP.modo === "etiqueta";
   const cod = etq ? RP.item.cod : RP.cod, desc = ST.D[cod] || (RP.t && RP.t.cod === cod ? RP.t.desc : "");
   const venc = etq ? RP.item.venc || "" : String(RP.venc || "").replace("-", "");
   const btn = document.querySelector('[data-a="confirmar"]'); if (btn) btn.disabled = true;
   try {
-    await escribir("reposicion/movs", "POST", { at: TS, dia: hoyISO(), tipo: "reposicion", pos, cod, d: desc, unid, venc,
+    let enCola = await escribirOEncolar("reposicion/movs", "POST", { at: TS, dia: hoyISO(), tipo: "reposicion", pos, cod, d: desc, unid, venc,
       origen: etq ? RP.item.u : "", paleta: etq ? RP.pal.nro : "", sinEtiqueta: !etq, por: ST.yo, mail: ST.mail || "" });
     const cf = ST.conf[pos];
     if (cf && !cf.cod) {   // posición de picking sin producto: queda con el que se cargó
-      await escribir("reposicion/posiciones/" + pos, "PATCH", { cod, d: desc, por: ST.yo, at: TS });
+      enCola = (await escribirOEncolar("reposicion/posiciones/" + pos, "PATCH", { cod, d: desc, por: ST.yo, at: TS })) || enCola;
       ST.conf[pos] = { ...cf, cod, d: desc };
     }
     cerrarCarga();
-    aviso("Listo: " + num(unid) + " u de " + cod + " en " + pc(pos) + ". Acordate de pasarlo en Omarion.", "ok");
-    guardarMovs(await leerMovs()); dibujar(); window.scrollTo({ top: 0, behavior: "smooth" });
+    if (enCola) { aviso("Sin señal: la carga de " + num(unid) + " u de " + cod + " en " + pc(pos) + " quedó guardada en el celular y se envía sola. Acordate de pasarlo en Omarion.", "ok"); dibujar(); }
+    else { aviso("Listo: " + num(unid) + " u de " + cod + " en " + pc(pos) + ". Acordate de pasarlo en Omarion.", "ok");
+      guardarMovs(await leerMovs()); dibujar(); }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) { aviso(e.message, "err"); if (btn) btn.disabled = false; }
+  finally { if (RP) RP.guardando = false; }   // cerrarCarga() deja RP en null
 }
 // Redibuja la pantalla de carga sin perder el campo que se está escribiendo
 function refrescarCarga(campo) {
@@ -657,7 +694,8 @@ $("recargar").addEventListener("click", () => cargar());
     ST.yo = d.nombre || d.mail; ST.mail = d.mail || "";
   }
   await cargar();
-  setInterval(() => { if (!RP && !ST.form) cargar(true); }, RECARGA_MS);
+  pintarPendientes(); reenviarPendientes();
+  setInterval(() => { reenviarPendientes(); if (!RP && !ST.form) cargar(true); }, RECARGA_MS);
 })();
 </script>
 <!-- Botón para volver al Escritorio Portal -->
