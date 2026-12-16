@@ -99,6 +99,8 @@ details summary{cursor:pointer;color:var(--cian);font-weight:600;font-size:14px;
 .filtros input{background:var(--panel2);border:1px solid var(--borde);color:var(--texto);border-radius:10px;padding:8px;font:600 14px Figtree}
 body.firmando #btn-escritorio{display:none!important}
 header h1{white-space:nowrap}
+.hecho-viaje{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:rgba(34,197,94,.14);border:1px solid var(--ok);border-radius:14px;padding:14px;margin-bottom:10px;font-size:17px}
+.hecho-viaje span{flex-basis:100%;color:#BBF7D0;font-size:14px}
 .firma-mini{height:34px;background:#fff;border-radius:6px;vertical-align:middle}
 </style>
 </head>
@@ -314,7 +316,8 @@ function vistaParada(s, r, sid, i, gs, salio, enCurso){
   const bloqueada = !salio || (enCurso && enCurso !== sid);
   let h = `<div class="paso${p.firma ? " hecho" : ""}"><div class="num">${p.firma ? "✓" : i + 2}</div><div class="cuerpo"><div class="tit">${esc(su.nombre)}${su.codigo ? ` <span class="tag">Suc. ${esc(su.codigo)}</span>` : ""}</div>
     <div class="suave">${esc(su.direccion || "")}${su.horario ? " · " + esc(su.horario) : ""}</div>`;
-  if (gsu.length) h += `<details${p.firma ? "" : " open"}><summary>${gsu.length} guía(s) · ${gsu.reduce((t, g) => t + (+g.unidades || 0), 0)} unidades</summary><ul class="guias">${gsu.map(g => `<li><span>${esc(g.nro)}${g.concepto ? " · " + esc(g.concepto) : ""}</span><span>${esc(g.unidades ?? "")} u.</span></li>`).join("")}</ul></details>`;
+  const actual = !p.firma && !bloqueada;   // solo la parada que toca muestra las guías abiertas (2026-12-16)
+  if (gsu.length) h += `<details${actual ? " open" : ""}><summary>${gsu.length} guía(s) · ${gsu.reduce((t, g) => t + (+g.unidades || 0), 0)} unidades</summary><ul class="guias">${gsu.map(g => `<li><span>${esc(g.nro)}${g.concepto ? " · " + esc(g.concepto) : ""}</span><span>${esc(g.unidades ?? "")} u.</span></li>`).join("")}</ul></details>`;
   PASOS.forEach(([k, t]) => { if (p[k]) h += `<div style="margin-top:8px"><span class="suave">${t}:</span> <b class="hora" style="font-size:17px">${hhmm(p[k].at)}</b> ${gpsTxt(p[k])}</div>`; });
   if (p.firma) h += `<div style="margin-top:8px"><span class="suave">Recibió:</span> <b>${esc(p.firma.nombre)}</b> <img class="firma-mini" alt="Firma" src="${esc(p.firma.img)}"></div>`;
   else if (sig) h += `<button class="btn prim" style="margin-top:10px" data-marca="${sig[0]}" data-id="${esc(s.id)}" data-suc="${esc(sid)}" ${bloqueada ? "disabled" : ""}>${sig[2]}</button>${!salio ? `<div class="suave" style="margin-top:6px">Primero marcá la salida del parque.</div>` : bloqueada ? `<div class="suave" style="margin-top:6px">Primero terminá la entrega en la otra sucursal.</div>` : ""}`;
@@ -325,7 +328,8 @@ function vistaUnViaje(s){
   const r = ST.reg[s.id] || {}, par = paradasDe(s), gs = ST.guias.filter(g => g.salidaId === s.id), ult = ultimaMarca(r);
   const enCurso = par.find(id => { const p = (r.paradas || {})[id]; return p && p.llegada && !p.firma; });
   const salio = !!r.salida, term = viajeTerminado(s);
-  let h = `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h2>Orden N° ${esc(s.nro || "")}${s.fecha !== hoyISO() ? ` · del ${fechaTxt(s.fecha)}` : ""}</h2>
+  let h = term ? `<div class="hecho-viaje" role="status">✅ <b>Viaje terminado</b><span>Todas las sucursales firmaron. ¡Gracias!</span></div>` : "";
+  h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h2>Orden N° ${esc(s.nro || "")}${s.fecha !== hoyISO() ? ` · del ${fechaTxt(s.fecha)}` : ""}</h2>
     <div class="suave">${esc(patenteDe(s.camionId))}${s.camionId ? " · " : ""}${gs.length} guía(s) · ${par.length} sucursal(es)</div></div>${term ? `<span class="tag ok">✓ Terminado</span>` : salio ? `<span class="tag av">En viaje</span>` : ""}</div>`;
   h += `<div class="paso${salio ? " hecho" : ""}"><div class="num">${salio ? "✓" : "1"}</div><div class="cuerpo"><div class="tit">Salida del parque industrial</div>`;
   h += salio ? `<div class="hora">${hhmm(r.salida.at)}</div>${gpsTxt(r.salida)}` : `<div class="suave" style="margin:4px 0 8px">${s.salidaAt ? "En el TMS figura la salida a las " + esc(String(s.salidaAt).slice(11, 16)) + ". " : ""}Tocá cuando el camión sale del parque.</div><button class="btn prim" data-marca="salida" data-id="${esc(s.id)}">🚚 Salí del parque</button>`;
@@ -342,6 +346,7 @@ async function marcar(paso, salidaId, sucId){
   if (marcando) return;
   const s = ST.salidas.find(x => x.id === salidaId); if (!s) return;
   marcando = true;
+  document.querySelectorAll("[data-marca]").forEach(b => { b.disabled = true; if (b.dataset.id === salidaId && b.dataset.marca === paso && (b.dataset.suc || "") === (sucId || "")) b.textContent = "⏳ Guardando…"; });
   try {
     const at = new Date().toISOString();           // la hora es la del toque, aunque el GPS tarde
     avisar("Guardando la hora y tomando la ubicación…", GPS_TIMEOUT_MS + 2000);
@@ -367,7 +372,9 @@ async function deshacer(ruta, salidaId){
 const FIRMA = {salidaId:null, sucId:null, trazos:0};
 function abrirFirma(salidaId, sucId){
   Object.assign(FIRMA, {salidaId, sucId, trazos:0});
-  $("firmaSuc").textContent = sucDe(sucId).nombre;
+  const s = ST.salidas.find(x => x.id === salidaId), gs = ST.guias.filter(g => g.salidaId === salidaId && (g.sucursalId || "sin-sucursal") === sucId);
+  const unid = gs.reduce((t, g) => t + (+g.unidades || 0), 0);
+  $("firmaSuc").textContent = sucDe(sucId).nombre + (gs.length ? ` · recibe ${gs.length} guía(s) · ${unid} unidades` : "") + (s && s.nro ? ` · Orden N° ${s.nro}` : "");
   $("firmaNombre").value = "";
   limpiarFirma(); $("aviso").hidden = true; $("firmaVelo").hidden = false; document.body.classList.add("firmando"); $("firmaNombre").focus();
 }
@@ -386,6 +393,8 @@ $("firmaOk").onclick = async () => {
   if (nombre.length < 3) return avisar("Escribí el nombre de quien recibe.");
   if (!FIRMA.trazos) return avisar("Falta la firma en el recuadro blanco.");
   const s = ST.salidas.find(x => x.id === FIRMA.salidaId); if (!s) return;
+  if ($("firmaOk").disabled) return;
+  $("firmaOk").disabled = true; setTimeout(() => { $("firmaOk").disabled = false; }, 1500);
   const img = $("firmaCanvas").toDataURL("image/png");
   $("firmaVelo").hidden = true; document.body.classList.remove("firmando");
   await guardarMarca(s.id, {...baseViaje(s), paradas:{[FIRMA.sucId]: {firma:{nombre, img, at:new Date().toISOString()}}}});
