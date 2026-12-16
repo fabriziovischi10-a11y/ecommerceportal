@@ -4359,7 +4359,7 @@ function waTel(t){let d=String(t||"").replace(/\D/g,"");if(!d)return"";
   return""}
 function sucWaHref(choferId,s){const url=sucLink();if(!url)return"";const c=get("choferes",choferId)||{},tel=waTel(c.telefono);
   const pn=String(c.nombre||"").trim().split(/\s+/),nom=pn[1]||pn[0]||"";   // se cargan «Apellido Nombre»
-  const txt="Hola"+(nom?" "+nom:"")+" 👋 Tu viaje a sucursales"+(s&&s.nro?" N° "+nro(s):"")+(s&&s.fecha?" del "+fDL(s.fecha):"")+".\nDesde este link marcás la salida, cada llegada, la descarga y la firma del encargado (no hace falta mail):\n"+url+"\nSi el viaje recién se cargó puede tardar hasta 10 minutos en aparecer.";
+  const txt="Hola"+(nom?" "+nom:"")+" 👋 Tu viaje a sucursales"+(s&&s.nro?" N° "+nro(s):"")+(s&&s.fecha?" del "+fDL(s.fecha):"")+".\nDesde este link marcás la salida, cada llegada, la descarga y la firma del encargado (no hace falta mail):\n"+url+"&c="+encodeURIComponent(choferId)+"\nSi el viaje recién se cargó puede tardar hasta 10 minutos en aparecer.";
   return"https://wa.me/"+tel+"?text="+encodeURIComponent(txt)}
 function sucWaHtml(choferId,s){
   if(!choferId)return'<span class="mu">Elegí el chofer para mandarle el link de entregas por WhatsApp.</span>';
