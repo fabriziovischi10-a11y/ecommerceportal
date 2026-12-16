@@ -96,6 +96,25 @@
       + '<button class="pa-o" id="pa-otra">Entrar con otra cuenta</button>');
     document.getElementById("pa-otra").onclick = function () { auth.signOut().then(function () { pedirIngreso(); }); };
   }
+  /* Errores de Google/Firebase en castellano (antes se mostraba el mensaje técnico en inglés). 2026-12-16 */
+  function errorES(err) {
+    var c = (err && err.code) || "";
+    var M = {
+      "auth/network-request-failed": "No hay conexión a internet. Revisá la señal y probá de nuevo.",
+      "auth/too-many-requests": "Demasiados intentos seguidos. Esperá un minuto y probá de nuevo.",
+      "auth/user-disabled": "Esta cuenta de Google está deshabilitada.",
+      "auth/unauthorized-domain": "Esta página no está autorizada para entrar con Google. Avisale al administrador.",
+      "auth/internal-error": "Google tuvo un problema. Probá de nuevo en un momento.",
+      "auth/web-storage-unsupported": "El navegador bloquea el inicio de sesión (modo incógnito o cookies apagadas). Probá con Chrome normal.",
+      "auth/account-exists-with-different-credential": "Ese mail ya entra con otro método. Avisale al administrador.",
+      "permission-denied": "Tu cuenta no tiene permiso para ver esto. Avisale al administrador.",
+      "unavailable": "No hay conexión con el servidor. Revisá la señal y probá de nuevo.",
+      "deadline-exceeded": "El servidor tardó demasiado. Revisá la señal y probá de nuevo."
+    };
+    if (M[c]) return M[c];
+    if (!navigator.onLine) return M["auth/network-request-failed"];
+    return "Algo falló" + (c ? " (" + c + ")" : "") + ". Probá de nuevo; si sigue, avisale al administrador.";
+  }
   /* Conecta la cuenta de Google en un proyecto extra (una vez por equipo). Devuelve true si ya quedó conectado. */
   async function conectarExtra(k, mail) {
     var X = EXTRA[k]; await X.listo;
@@ -107,7 +126,8 @@
         var p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account", login_hint: mail || "" });
         X.auth.signInWithPopup(p).then(function () { cargando(); barrer(); ok(true); }).catch(function (err) {
           var c = err && err.code; if (c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request") return;
-          var e = document.getElementById("pa-xe"); if (e) e.textContent = "No se pudo conectar: " + (err.message || c);
+          if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment") return X.auth.signInWithRedirect(p);   // como en ingresar()
+          var e = document.getElementById("pa-xe"); if (e) e.textContent = "No se pudo conectar: " + errorES(err);
         });
       };
     });
@@ -119,7 +139,7 @@
       var c = err && err.code;
       if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment") return auth.signInWithRedirect(p);
       if (c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request") return;
-      var e2 = document.getElementById("pa-err"); if (e2) e2.textContent = "No se pudo entrar: " + (err.message || c);
+      var e2 = document.getElementById("pa-err"); if (e2) e2.textContent = "No se pudo entrar: " + errorES(err);
     });
   }
 
@@ -133,7 +153,7 @@
     cargando();
     var mail = mailDe(u), admin = esAdmin(u), perfil = null;
     try { var s = await db().collection("torre_usuarios").doc(mail).get(); perfil = s.exists ? s.data() : null; }
-    catch (err) { if (SUAVE && !admin) return sinDatos(); if (!admin) { pintar('<h2>No se pudo verificar el acceso</h2><p>' + esc(err.message || err.code) + '</p><button class="pa-y" onclick="location.reload()">Reintentar</button>'); return; } }
+    catch (err) { if (SUAVE && !admin) return sinDatos(); if (!admin) { pintar('<h2>No se pudo verificar el acceso</h2><p>' + esc(errorES(err)) + '</p><button class="pa-y" onclick="location.reload()">Reintentar</button>'); return; } }
     var apps = admin ? APPS.map(function (a) { return a[0]; }) : ((perfil && perfil.activo !== false && perfil.apps) || []);
     if (SUAVE && !admin && (!perfil || perfil.activo === false || apps.indexOf(APP) < 0)) return sinDatos();
     if (!admin) {
@@ -343,6 +363,36 @@
 
   listo.then(function (d) { if (!d) return; barrer(); var n = 0, t = setInterval(function () { barrer(); if (++n > 40) clearInterval(t); }, 1500); });
   Object.keys(EXTRA).forEach(function (k) { EXTRA[k].auth.onAuthStateChanged(function () { barrer(); }); });
+
+  /* Botón «Escritorio» (lo trae cada app): se oculta mientras hay una ventana abierta que tapa la pantalla (firma, modal, cámara,
+     menú lateral…), para que no quede encima de «Confirmar» ni se toque sin querer. Mira qué hay en el centro de la pantalla:
+     un elemento fijo que cubre casi todo, con z-index y que recibe toques = ventana abierta. 2026-12-16 */
+  (function () {
+    try {
+      var st = document.createElement("style");
+      st.textContent = "html.pa-ventana #btn-escritorio{opacity:0!important;visibility:hidden!important;pointer-events:none!important}";
+      (document.head || document.documentElement).appendChild(st);
+      var pend = false;
+      function hayVentana() {
+        var b = document.getElementById("btn-escritorio"); if (!b || !document.elementsFromPoint) return false;
+        var pila = document.elementsFromPoint(innerWidth / 2, innerHeight / 2);
+        for (var i = 0; i < pila.length; i++) {
+          var el = pila[i]; if (el === document.body || el === document.documentElement || el === b || b.contains(el)) continue;
+          var cs = getComputedStyle(el); if (cs.position !== "fixed") continue;
+          var z = parseInt(cs.zIndex, 10); if (!(z >= 1) || +cs.opacity < 0.05) continue;
+          var r = el.getBoundingClientRect(); if (r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) return true;
+        }
+        return false;
+      }
+      function revisar() { pend = false; document.documentElement.classList.toggle("pa-ventana", hayVentana()); }
+      function pedir() { if (pend) return; pend = true; setTimeout(revisar, 200); }
+      var iniciar = function () {
+        new MutationObserver(pedir).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"] });
+        addEventListener("resize", pedir); pedir();
+      };
+      if (document.body) iniciar(); else document.addEventListener("DOMContentLoaded", iniciar);
+    } catch (e) { console.warn("PortalAcceso: botón Escritorio", e); }
+  })();
 
   window.PortalAcceso = {
     APP: APP, APPS: APPS, ADMINS: ADMINS, TORRE: TORRE, nombreApp: nombreApp,
