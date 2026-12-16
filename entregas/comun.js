@@ -129,6 +129,21 @@
   function actualizar(nombre, id, cambios) { return ref(nombre, id).update(cambios); }
   function borrar(nombre, id) { return ref(nombre, id).delete(); }
 
+  /* enCola(promesaDeEscritura) → Promise<boolean>. Firestore con modo sin señal guarda al instante en el celular, pero la promesa
+     recién termina cuando el servidor confirma: sin señal quedaba colgada («Guardando…» para siempre). Ahora: si el servidor no
+     confirma en unos segundos (o el celular está sin conexión), sigue y devuelve true = «quedó en el celular, se envía sola». 2026-12-16 */
+  function enCola(p, ms) {
+    var listo = false;
+    p.then(function () { listo = true; }, function (e) {
+      listo = true; console.error("GestiEntrega: el servidor rechazó un cambio guardado sin señal", e);
+      try { toast("Un cambio no se pudo enviar (" + ((e && (e.code || e.message)) || "error") + "). Revisá la última entrega.", "error"); } catch (x) {}
+    });
+    return Promise.race([
+      p.then(function () { return false; }),
+      new Promise(function (ok) { setTimeout(function () { ok(!listo); }, navigator.onLine === false ? 300 : (ms || 8000)); })
+    ]);
+  }
+
   // ---------- Archivos ----------
   function aBase64(blob) { return new Promise(function (ok) { var f = new FileReader(); f.onload = function () { ok(String(f.result).split(",")[1]); }; f.readAsDataURL(blob); }); }
   function achicarImagen(blob) {
@@ -151,7 +166,7 @@
       if (b.size > 700000) throw new Error("El archivo es demasiado grande (máx. 700 KB).");
       return aBase64(b).then(function (data) {
         var id = String(nuevoId());
-        return ref("archivos", id).set({ id: Number(id), tipo: tipo || "", nombre: nombre || "", mime: b.type || "application/octet-stream", bytes: b.size, data: data, createdAt: Date.now() })
+        return enCola(ref("archivos", id).set({ id: Number(id), tipo: tipo || "", nombre: nombre || "", mime: b.type || "application/octet-stream", bytes: b.size, data: data, createdAt: Date.now() }))
           .then(function () { return "archivo:" + id; });
       });
     });
@@ -261,7 +276,7 @@
     app: app, auth: auth, db: db, firebase: firebase, PRUEBA: PRUEBA, BASE: BASE, RAIZ: RAIZ,
     col: col, ref: ref, configRef: configRef, anonimo: anonimo, requerirAdmin: requerirAdmin, salir: salir,
     nuevoId: nuevoId, donde: donde, dondeEn: dondeEn, todos: todos, uno: uno, guardar: guardar, actualizar: actualizar, borrar: borrar, datos: datos,
-    guardarArchivo: guardarArchivo, urlArchivo: urlArchivo, abrirArchivo: abrirArchivo,
+    guardarArchivo: guardarArchivo, enCola: enCola, urlArchivo: urlArchivo, abrirArchivo: abrirArchivo,
     money: money, num: num, fechaCorta: fechaCorta, fechaLarga: fechaLarga, fechaChofer: fechaChofer, fechaHora: fechaHora, hora: hora, mes: mes, fechaPdf: fechaPdf,
     iso: iso, hoy: hoy, sumarDias: sumarDias, round2: round2, cheques: cheques, sumaCheques: sumaCheques,
     neto: neto, ctaOriginal: ctaOriginal, saldo: saldo, cobradoAlEntregar: cobradoAlEntregar,
