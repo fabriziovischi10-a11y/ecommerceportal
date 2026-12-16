@@ -1,14 +1,14 @@
 /* Intro de Portal Distribuidora: el logo animado a pantalla completa al abrir cada app.
    Se usa con <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/intro-portal.js"></script> lo más arriba posible del <head>.
-   - Sale una vez por sesión en cada app (al recargar la misma pestaña no se repite).
+   - Sale una vez por día en cada equipo (antes salía en cada app: un chofer que abría 4 apps lo veía 4 veces). 2026-12-16
    - Tocar la pantalla o apretar una tecla lo saltea.
    - El logo es logo-portal.png, al lado de este archivo. */
 (function(){
   "use strict";
   /* la pantalla de inicio vieja del TMS (.splash) ya no se muestra nunca */
   var viejo=document.createElement("style");viejo.textContent=".splash{display:none!important}";(document.head||document.documentElement).appendChild(viejo);
-  var KEY="pi-intro:"+location.pathname;
-  try{if(sessionStorage.getItem(KEY))return;sessionStorage.setItem(KEY,"1")}catch(e){}
+  var d=new Date(),HOY=d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+  try{if(localStorage.getItem("pi-intro-dia")===HOY)return;localStorage.setItem("pi-intro-dia",HOY)}catch(e){}
   var base=(document.currentScript&&document.currentScript.src||"").replace(/[^\/]*$/,"");
   var IMG=base+"logo-portal.png";
   var quieto=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -79,5 +79,5 @@
     tFin=setTimeout(cerrar,quieto?1000:2700)}
   /* arranca cuando el logo está cargado (si tarda, no bloquea la app) */
   var im=new Image(),ok=false;im.onload=function(){if(!ok){ok=true;play()}};im.onerror=cerrar;im.src=IMG;
-  setTimeout(function(){if(!ok){ok=true;if(im.complete&&im.naturalWidth)play();else cerrar()}},2500);
+  setTimeout(function(){if(!ok){ok=true;if(im.complete&&im.naturalWidth)play();else cerrar()}},1200);   /* con mala señal no hace esperar más de 1,2 s */
 })();
