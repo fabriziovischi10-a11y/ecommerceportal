@@ -383,7 +383,7 @@
       return Promise.all([subirFotos(op.fotosCheque, "cheques"), subirFotos(op.fotosTransfer, "transferencias")]).then(function (sub) {
         var batch = GE.db.batch(), ahora = GE.ahora(), p = op.pago;
         var nc = fs.filter(function (f) { return Number(f.amount) < 0; }), posit = fs.filter(function (f) { return Number(f.amount) >= 0; });
-        var asign = {};
+        var asign = {}, cambiosDe = {};
         if (fs.length === 1) {
           asign[fs[0].id] = { acc: p.account, cash: p.cash, transfer: p.transfer, checks: p.checks, desc: p.discount };
         } else {
@@ -417,10 +417,15 @@
             rejectionReason: null, rejectionNotes: null, rejectedAt: null
           };
           batch.update(GE.ref("invoices", f.id), cambios);
+          cambiosDe[f.id] = cambios;
         });
         adjuntos(batch, fs, sub[0], "check_photo");
         adjuntos(batch, fs, sub[1], "transfer_photo");
-        return batch.commit().then(function () { return releer(op.ids); }).then(function () { return { appliedInvoices: fs.length }; });
+        // sin señal: queda guardada en el celular y se envía sola; la pantalla se actualiza con lo que se guardó (2026-12-16)
+        return GE.enCola(batch.commit()).then(function (pendiente) {
+          if (pendiente) { fs.forEach(function (f) { parcharFactura(Object.assign({}, f, cambiosDe[f.id])); }); return { appliedInvoices: fs.length, pendiente: true }; }
+          return releer(op.ids).then(function () { return { appliedInvoices: fs.length }; });
+        });
       });
     });
   }
@@ -696,12 +701,12 @@
      «Tomar reparto» solo marca «en camino»; «Terminar reparto» (o cerrar la ruta) lo apaga. */
   function tomarReparto(ruta) {
     var v = vivoId(ruta), cambios = { enCaminoAt: GE.ahora(), enCaminoPor: (S.driver && S.driver.name) || "" };
-    return GE.actualizar("routes", ruta.id, cambios).then(function () {
+    return GE.enCola(GE.actualizar("routes", ruta.id, cambios)).then(function () {   // sin señal no se traba (2026-12-16)
       Object.assign(ruta, cambios);
       if (!v) return;
       var d = vivoDoc(v.id), ahoraIso = new Date().toISOString();
       var cods = {}; ((dc() && dc().inv && dc().inv[ruta.id]) || []).forEach(function (x) { if (x.status === "pending" && x.clientCode) cods[x.clientCode] = 1; });
-      return Promise.all([d ? d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: ahoraIso, activo: true, finAt: null }, { merge: true }) : null]
+      return Promise.all([d ? GE.enCola(d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: ahoraIso, activo: true, finAt: null }, { merge: true })) : null]
         .concat(Object.keys(cods).map(function (c) { var dc2 = vivoCliDoc(ruta, c); return dc2 ? dc2.set({ enCaminoAt: ahoraIso, activo: true, origen: "gestientrega" }, { merge: true }).catch(function () {}) : null; })));
     });
   }
@@ -1347,7 +1352,8 @@
         survey: { punctualityRating: st.est.p, serviceRating: st.est.s, overallRating: st.est.o },
         fotosCheque: st.metodos.check ? st.fotos.check : [], fotosTransfer: st.metodos.transfer ? st.fotos.transfer : []
       }).then(function (r) {
-        GE.toast(ids.length > 1 ? r.appliedInvoices + " entregas, cobro y trazabilidad guardados." : st.loc ? "Entrega, cobranza y ubicación guardadas." : "Entrega y cobranza guardadas sin ubicación.");
+        if (r.pendiente) GE.toast("Sin señal: la entrega quedó guardada en el celular y se envía sola cuando vuelva la conexión.", "info");
+        else GE.toast(ids.length > 1 ? r.appliedInvoices + " entregas, cobro y trazabilidad guardados." : st.loc ? "Entrega, cobranza y ubicación guardadas." : "Entrega y cobranza guardadas sin ubicación.");
         m.cerrar(); alCambiar();
       }).catch(function (e) {
         console.error(e); st.guardando = false; st.error = (e && e.message) || "No se pudo guardar la entrega.";
