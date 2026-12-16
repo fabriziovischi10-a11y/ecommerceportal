@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/intro-portal.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3D">
+<title>Entregas a Sucursales · Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Figtree:wght@400;500;600;700;800&display=swap">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<!--
+  Entregas a Sucursales (2026-12-16), pensada para el CELULAR del chofer. Entra con la cuenta de Google de la Torre (la compartida del
+  sector) y elige su nombre. Ve sus viajes de Sucursales del día (los crea el TMS) con las guías de cada sucursal y marca, con hora y GPS:
+  Salí del parque industrial → en cada sucursal: Llegué → Empiezo a descargar → Terminé de entregar + firma de quien recibe.
+  Pestaña Tablero: tiempos de viaje, espera y descarga por sucursal y por chofer, y qué viajes del TMS quedaron sin registrar.
+  Datos (Firestore ecommerce-e7ab2, base "default"; lee y escribe cualquier usuario habilitado de la Torre):
+  - hojaruta/datos/salidas, guias, sucursales, choferes, personal, camiones   (TMS, SOLO LECTURA)
+  - hojaruta/datos/suc_entregas/<salidaId>  {fecha, nro, choferId, choferNom, patente, salida:{at,lat,lng,prec,err},
+        paradas:{<sucursalId>:{nombre, llegada:{…}, inicio:{…}, fin:{…}, firma:{nombre, img (PNG base64), at}}}, actualizado, por}
+  Cada marca guarda la hora del celular en el momento del toque (aunque no haya señal: queda en el celular y se sube cuando vuelve).
+-->
+<style>
+:root{--fondo:#0B1B3D;--panel:#13264F;--panel2:#0A1733;--borde:#25407A;--texto:#EAF0FF;--suave:#9FB1D9;--rojo:#E3262E;--ok:#22C55E;--aviso:#F59E0B;--amar:#FFD100;--cian:#67E8F9}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.45 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--borde);position:sticky;top:0;background:var(--fondo);z-index:10}
+header h1{font:800 18px Montserrat,sans-serif;margin:0;line-height:1.15}
+header h1 b{color:var(--amar)}
+header .dato{color:var(--suave);font-size:12px}
+header .esp{flex:1}
+nav.tabs{display:flex;gap:6px;padding:8px 14px 0}
+body.movil nav.tabs{display:none}
+nav.tabs button{flex:1;background:var(--panel2);border:1px solid var(--borde);color:var(--suave);border-radius:12px;padding:10px;font:700 15px Figtree,sans-serif}
+nav.tabs button[aria-selected="true"]{background:var(--amar);border-color:var(--amar);color:#0B1B3D}
+main{padding:12px 14px 110px;max-width:1100px;margin:0 auto}
+button{font-family:inherit;cursor:pointer}
+.btn{border:0;border-radius:14px;padding:16px;font:800 18px Figtree,sans-serif;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px}
+.btn.prim{background:var(--amar);color:#0B1B3D}
+.btn.sec{background:var(--panel2);color:var(--texto);border:1px solid var(--borde);font-size:16px;min-height:48px;padding:12px}
+.btn.ok{background:var(--ok);color:#06210F}
+.btn:disabled{opacity:.45}
+.chip{background:var(--panel2);border:1px solid var(--borde);color:var(--texto);border-radius:999px;padding:8px 14px;font:600 14px Figtree,sans-serif}
+.chip[aria-pressed="true"]{background:var(--amar);color:#0B1B3D;border-color:var(--amar)}
+.card{background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font:800 17px Montserrat,sans-serif;margin:0 0 4px}
+.card h3{font:800 16px Montserrat,sans-serif;margin:0}
+.suave{color:var(--suave);font-size:14px}
+.vacio{text-align:center;color:var(--suave);padding:36px 12px}
+.lista-chof{display:grid;gap:10px}
+.busca{display:flex;align-items:center;gap:10px;margin-top:12px;background:var(--panel2);border:2px solid var(--borde);border-radius:14px;padding:0 14px}
+.busca:focus-within{border-color:var(--amar)}
+.busca span{font-size:20px}
+.busca input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--texto);font:600 17px Figtree,sans-serif;padding:14px 0}
+.lista-chof button{text-align:left;background:var(--panel);border:1px solid var(--borde);color:var(--texto);border-radius:14px;padding:16px;font:700 17px Figtree,sans-serif}
+.lista-chof button small{display:block;color:var(--suave);font-weight:500;font-size:13px}
+.paso{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px dashed var(--borde)}
+.paso:first-of-type{border-top:0}
+.paso .num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 14px Montserrat;background:var(--panel2);border:2px solid var(--borde);color:var(--suave)}
+.paso.hecho .num{background:var(--ok);border-color:var(--ok);color:#06210F}
+.paso .cuerpo{flex:1;min-width:0}
+.paso .tit{font-weight:700}
+.paso .hora{font:800 20px Montserrat;color:var(--amar)}
+.gps{font-size:12px;color:var(--suave)}
+.gps.mal{color:var(--aviso)}
+.guias{margin:8px 0 0;padding:0;list-style:none;font-size:14px}
+.guias li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)}
+.guias li span:last-child{color:var(--suave);white-space:nowrap}
+details summary{cursor:pointer;color:var(--cian);font-weight:600;font-size:14px;margin-top:6px}
+.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--panel2);border:1px solid var(--borde);color:var(--suave)}
+.tag.ok{background:rgba(34,197,94,.15);border-color:var(--ok);color:#86EFAC}
+.tag.av{background:rgba(245,158,11,.15);border-color:var(--aviso);color:#FCD34D}
+.firma-velo{position:fixed;inset:0;background:rgba(3,10,25,.85);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.firma-velo[hidden]{display:none}
+.firma-caja{background:var(--panel);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.firma-caja canvas{width:100%;height:200px;background:#fff;border-radius:12px;touch-action:none;display:block}
+.firma-caja input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);font:600 17px Figtree;margin:8px 0}
+.fila{display:flex;gap:8px}
+.fila>*{flex:1}
+#aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));background:#0A1733;border:1px solid var(--amar);color:var(--texto);padding:12px 16px;border-radius:12px;z-index:60;max-width:92vw;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#aviso[hidden]{display:none}
+.pend{background:rgba(245,158,11,.12);border:1px solid var(--aviso);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:12px}
+.kpi .v{font:800 28px Montserrat;color:var(--amar);line-height:1.1}
+.kpi .v small{font-size:14px;color:var(--suave);font-weight:700}
+.kpi .l{font-size:13px;color:var(--suave)}
+.tabla{overflow-x:auto}
+.tabla table{width:100%;border-collapse:collapse;font-size:14px}
+.tabla th{text-align:left;color:var(--suave);font-weight:600;font-size:12px;padding:8px;border-bottom:1px solid var(--borde);white-space:nowrap}
+.tabla td{padding:8px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
+.tabla th.n{text-align:right}
+.tabla td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tabla a{color:var(--cian)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.filtros input{background:var(--panel2);border:1px solid var(--borde);color:var(--texto);border-radius:10px;padding:8px;font:600 14px Figtree}
+body.firmando #btn-escritorio{display:none!important}
+header h1{white-space:nowrap}
+.hecho-viaje{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:rgba(34,197,94,.14);border:1px solid var(--ok);border-radius:14px;padding:14px;margin-bottom:10px;font-size:17px}
+.hecho-viaje span{flex-basis:100%;color:#BBF7D0;font-size:14px}
+.firma-mini{height:34px;background:#fff;border-radius:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Entregas a <b>Sucursales</b></h1><div class="dato" id="hdato">Cargando…</div></div>
+  <div class="esp"></div>
+  <button class="chip" id="cambiar" hidden>Cambiar</button>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="viajes" aria-selected="true">🚚 Mis viajes</button>
+  <button role="tab" data-tab="tablero" aria-selected="false">📊 Tablero</button>
+</nav>
+<main id="vista"><div class="vacio">Cargando…</div></main>
+<div class="firma-velo" id="firmaVelo" hidden>
+  <div class="firma-caja">
+    <h2 style="margin:0 0 4px;font:800 18px Montserrat">Firma de quien recibe</h2>
+    <div class="suave" id="firmaSuc"></div>
+    <input id="firmaNombre" placeholder="Nombre y apellido de quien recibe" autocomplete="off">
+    <canvas id="firmaCanvas" width="600" height="200" aria-label="Espacio para firmar"></canvas>
+    <div class="suave" style="margin:6px 0 10px">Que firme con el dedo en el recuadro blanco.</div>
+    <div class="fila"><button class="btn sec" id="firmaBorrar">Borrar</button><button class="btn sec" id="firmaCancelar">Cancelar</button></div>
+    <button class="btn ok" id="firmaOk" style="margin-top:10px">✓ Confirmar entrega</button>
+  </div>
+</div>
+<div id="aviso" hidden></div>
+<script>
+"use strict";
+/* ---------- Constantes ---------- */
+const PRUEBA = /(prueba|demo)\.html$/.test(location.pathname);
+/* SIN LOGIN (2026-12-16): sucursales-chofer.html#k=<clave>. Lee la copia que publica la PC cada 10 min (hojaruta/datos/suc_publico/<clave>)
+   y guarda las marcas en suc_entregas con esa clave (la regla solo deja marcar los viajes de la copia). Sin Tablero. */
+const ABIERTO = !PRUEBA && /sucursales-chofer\.html$/.test(location.pathname);
+const CLAVE = (() => { if (!ABIERTO) return ""; const m = location.hash.match(/k=([0-9a-f]{32})/);
+  try { if (m) localStorage.setItem("suc-clave", m[1]); return m ? m[1] : (localStorage.getItem("suc-clave") || ""); } catch (e) { return m ? m[1] : ""; } })();   // solo prueba.html y demo.html (sin login, datos de ensayo, lo guardado queda en este navegador)
+// Si en la app real no cargó el ingreso de la Torre (mala señal), NO pasar a modo prueba: avisar y pedir recargar (antes guardaba solo en el celular sin avisar)
+if (!PRUEBA && !ABIERTO && !window.PortalAcceso) {
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.innerHTML = '<div style="max-width:420px;margin:18vh auto;padding:24px;text-align:center;font:600 17px Figtree,system-ui,sans-serif;color:#fff">'
+      + '<div style="font-size:42px">📶</div><h2 style="margin:10px 0">No se pudo cargar el ingreso</h2>'
+      + '<p style="opacity:.85;font-weight:500">Revisá la señal y volvé a intentar. No cargues nada hasta que abra Entregas a Sucursales.</p>'
+      + '<button onclick="location.reload()" style="margin-top:14px;min-height:52px;padding:0 26px;border:0;border-radius:14px;background:#ffd100;color:#0b1b3d;font:800 17px Figtree,system-ui,sans-serif">Reintentar</button></div>';
+  });
+  throw new Error("acceso-portal.js no cargó");
+}
+const K_CHOFER_VIEJO = "suc-chofer", K_PEND = "suc-pendientes";   // el chofer NO se guarda: el mismo celular lo usan varios choferes
+const GPS_TIMEOUT_MS = 12000, GPS_IMPRECISO_M = 200;
+const MIN_VALIDO = 0, MAX_VALIDO = 600;        // minutos fuera de este rango no cuentan en el tablero
+const TODO_JUNTO_MIN = 2;                      // llegada → fin en menos de 2 min: se marcó todo junto
+const DESHACER_MIN = 15;                       // la última marca se puede deshacer durante 15 min
+const PASOS = [["llegada","Llegué a la sucursal","📍 Llegué"],["inicio","Empecé a descargar","📦 Empiezo a descargar"],["fin","Terminé de entregar","✍️ Terminé de entregar"]];
+
+/* ---------- Utilidades ---------- */
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hoyISO = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const hhmm = iso => iso ? new Date(iso).toLocaleTimeString("es-AR", {hour:"2-digit", minute:"2-digit", hour12:false}) : "—";
+const fechaTxt = f => { const [y,m,d] = f.split("-"); return `${d}/${m}`; };
+const minEntre = (a, b) => { if (!a || !b) return null; const m = (new Date(b) - new Date(a)) / 6e4; return m >= MIN_VALIDO && m <= MAX_VALIDO ? m : null; };
+const fmtMin = m => m == null ? "—" : m < 60 ? Math.round(m) + " min" : Math.floor(m / 60) + " h " + String(Math.round(m % 60)).padStart(2, "0");
+const prom = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
+function avisar(t, ms = 3500) { const a = $("aviso"); a.textContent = t; a.hidden = false; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.hidden = true, ms); }
+const leerLS = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch (e) { return def; } };
+const grabarLS = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// fusión profunda de objetos (igual que set con merge de Firestore)
+function fusionar(a, b){ const o = {...a}; for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === "object" && !Array.isArray(v) && a[k] && typeof a[k] === "object" ? fusionar(a[k], v) : v; return o; }
+
+/* ---------- Estado ---------- */
+const ST = { busca:"", tab:"viajes", yo:"", mail:"", chofer:null, ref:null, salidas:[], guias:[], reg:{},
+  tab2:{periodo:"mes", desde:null, hasta:null, datos:null, cargando:false, error:null} };
+
+/* ---------- Acceso a datos (Firestore real o ensayo local) ---------- */
+const DB = PRUEBA ? dbPrueba() : ABIERTO ? dbAbierto() : dbFirestore();
+function dbFirestore(){
+  const CFG = {apiKey:"AIzaSyCLP890Q5hyuqSs82vyF0rk9VhEg0pBlCA",authDomain:"ecommerce-e7ab2.firebaseapp.com",projectId:"ecommerce-e7ab2",storageBucket:"ecommerce-e7ab2.firebasestorage.app",messagingSenderId:"237845351422",appId:"1:237845351422:web:6350a5c3e103b088cf4eaf"};
+  let fsP = null;
+  const fs = () => fsP || (fsP = (async () => {
+    if (!firebase.apps.some(a => a.name === "[DEFAULT]")) firebase.initializeApp(CFG);
+    await firebase.auth().signInAnonymously();          // acceso-portal.js lo cambia por la sesión de Google de la Torre
+    const app = firebase.app(), modular = app._delegate.container.getProvider("firestore").getImmediate({identifier:"default"});
+    const f = new firebase.firestore.Firestore(app, modular);
+    try { f.settings({experimentalAutoDetectLongPolling:true, ignoreUndefinedProperties:true, merge:true}); } catch (e) {}
+    return f;
+  })().catch(e => { fsP = null; throw e; }));
+  const R = "hojaruta/datos/";
+  const docs = sn => sn.docs.map(d => ({id:d.id, ...d.data()}));
+  const enTrozos = async (col, campo, vals) => { const out = []; for (let i = 0; i < vals.length; i += 30) out.push(...docs(await (await fs()).collection(R + col).where(campo, "in", vals.slice(i, i + 30)).get())); return out; };
+  return {
+    fs,
+    async ref(){ const f = await fs(); const [a,b,c,d] = await Promise.all(["choferes","personal","sucursales","camiones"].map(n => f.collection(R + n).get().then(docs)));
+      return {choferes:[...a, ...b], sucursales:c, camiones:d}; },
+    async salidasDia(fecha){ return docs(await (await fs()).collection(R + "salidas").where("fecha", "==", fecha).get()).filter(s => s.canal === "Sucursales" && s.estado !== "Anulada"); },
+    async salidasRango(desde, hasta){ return docs(await (await fs()).collection(R + "salidas").where("fecha", ">=", desde).where("fecha", "<=", hasta).get()).filter(s => s.canal === "Sucursales" && s.estado !== "Anulada"); },
+    guiasDe: ids => ids.length ? enTrozos("guias", "salidaId", ids) : Promise.resolve([]),
+    async registros(desde, hasta){ return docs(await (await fs()).collection(R + "suc_entregas").where("fecha", ">=", desde).where("fecha", "<=", hasta).get()); },
+    async guardar(id, datos){ await (await fs()).collection(R + "suc_entregas").doc(id).set(datos, {merge:true}); },
+    async borrar(id, ruta){ await (await fs()).collection(R + "suc_entregas").doc(id).update({[ruta]: firebase.firestore.FieldValue.delete(), actualizado:new Date().toISOString()}); },
+  };
+}
+/* Modo sin login: todo sale de la copia publicada; lo que marca este celular se guarda también acá (la copia tarda hasta 10 min) */
+const K_HECHAS = "suc-hechas";
+function dbAbierto(){
+  const base = dbFirestore(), hechas = () => leerLS(K_HECHAS, {});
+  let snapP = null, snapAt = 0;
+  const snap = () => {
+    if (snapP && Date.now() - snapAt < 60000) return snapP;
+    snapAt = Date.now();
+    return snapP = base.fs().then(f => f.doc("hojaruta/datos/suc_publico/" + CLAVE).get()).then(d => {
+      if (!d.exists) throw new Error("El link no es válido o venció. Pedí el link nuevo en el depósito.");
+      return d.data();
+    }).catch(e => { snapP = null; throw e; });
+  };
+  return {
+    async ref(){ const d = await snap(); ST.copiaAt = d.at; return {choferes:d.choferes || [], sucursales:d.sucursales || [], camiones:d.camiones || []}; },
+    async salidasDia(fecha){ const d = await snap(); ST.copiaAt = d.at; return (d.salidas || []).filter(s => s.fecha === fecha); },
+    async salidasRango(desde, hasta){ const d = await snap(); return (d.salidas || []).filter(s => s.fecha >= desde && s.fecha <= hasta); },
+    async guiasDe(ids){ const d = await snap(); return (d.guias || []).filter(g => ids.includes(g.salidaId)); },
+    async registros(){ const d = await snap(), h = hechas(), out = {...(d.reg || {})};
+      // se borran del celular las marcas de más de 2 días
+      const viejo = hoyISO(new Date(Date.now() - 2 * 864e5)); for (const id of Object.keys(h)) if ((h[id].fecha || "") < viejo) delete h[id]; grabarLS(K_HECHAS, h);
+      for (const [id, r] of Object.entries(h)) out[id] = fusionar(out[id] || {}, r);
+      return Object.entries(out).map(([id, r]) => ({id, ...r})); },
+    async guardar(id, datos){ await base.guardar(id, {...datos, k:CLAVE}); const h = hechas(); h[id] = fusionar(h[id] || {}, datos); grabarLS(K_HECHAS, h); },
+    async borrar(id, ruta){
+      await (await base.fs()).collection("hojaruta/datos/suc_entregas").doc(id).set({k:CLAVE, actualizado:new Date().toISOString(), ...ruta.split(".").reduceRight((v, p) => ({[p]: v}), firebase.firestore.FieldValue.delete())}, {merge:true});
+      const h = hechas(), partes = ruta.split("."); let o = h[id]; for (const p of partes.slice(0, -1)) o = o && o[p]; if (o) delete o[partes[partes.length - 1]]; grabarLS(K_HECHAS, h);
+    },
+  };
+}
+function dbPrueba(){
+  const P = window.PRUEBA_DATOS || {choferes:[], sucursales:[], camiones:[], salidas:[], guias:[]};
+  const K = "suc-prueba-registros", todos = () => leerLS(K, {});
+  const enRango = (f, a, b) => f >= a && f <= b;
+  return {
+    ref: async () => ({choferes:P.choferes, sucursales:P.sucursales, camiones:P.camiones}),
+    salidasDia: async f => P.salidas.filter(s => s.fecha === f),
+    salidasRango: async (a, b) => P.salidas.filter(s => enRango(s.fecha, a, b)),
+    guiasDe: async ids => P.guias.filter(g => ids.includes(g.salidaId)),
+    registros: async (a, b) => Object.entries(todos()).map(([id, r]) => ({id, ...r})).filter(r => enRango(r.fecha, a, b)),
+    async guardar(id, datos){ const t = todos(); t[id] = fusionar(t[id] || {}, datos); grabarLS(K, t); },
+    async borrar(id, ruta){ const t = todos(), partes = ruta.split("."); let o = t[id]; for (const p of partes.slice(0, -1)) o = o && o[p]; if (o) delete o[partes[partes.length - 1]]; grabarLS(K, t); },
+  };
+}
+
+/* ---------- Marcas pendientes (sin señal): se guardan en el celular y se suben después ---------- */
+const pendientes = () => leerLS(K_PEND, []);
+async function subirPendientes(){
+  const lista = pendientes(); if (!lista.length) return true;
+  const quedan = [];
+  for (const p of lista) { try { await DB.guardar(p.id, p.datos); } catch (e) { quedan.push(p); } }
+  // si mientras subía se agregaron marcas nuevas, se conservan
+  const nuevas = pendientes().slice(lista.length);
+  grabarLS(K_PEND, [...quedan, ...nuevas]);
+  return !quedan.length && !nuevas.length;
+}
+async function guardarMarca(id, datos){
+  // primero en el celular (por si se corta la señal) y después a la base
+  grabarLS(K_PEND, [...pendientes(), {id, datos}]);
+  ST.reg[id] = fusionar(ST.reg[id] || {}, datos);
+  pintar();
+  const ok = await subirPendientes();
+  if (!ok) avisar("Sin señal: la marca quedó guardada en el celular y se sube sola cuando vuelva.", 5000);
+  pintar();
+}
+window.addEventListener("online", () => subirPendientes().then(pintar));
+
+/* ---------- GPS ---------- */
+function tomarGPS(){
+  return new Promise(res => {
+    if (!navigator.geolocation) return res({err:"el celular no tiene GPS"});
+    navigator.geolocation.getCurrentPosition(
+      p => res({lat:+p.coords.latitude.toFixed(6), lng:+p.coords.longitude.toFixed(6), prec:Math.round(p.coords.accuracy)}),
+      e => res({err: e.code === 1 ? "ubicación no permitida" : e.code === 3 ? "sin señal de GPS" : "no se pudo ubicar"}),
+      {enableHighAccuracy:true, timeout:GPS_TIMEOUT_MS, maximumAge:30000});
+  });
+}
+const gpsTxt = m => !m ? "" : m.err ? `<span class="gps mal">⚠ Sin GPS (${esc(m.err)})</span>` :
+  `<a class="gps${m.prec > GPS_IMPRECISO_M ? " mal" : ""}" href="https://www.google.com/maps?q=${m.lat},${m.lng}" target="_blank" rel="noopener noreferrer">📍 Ubicación (±${m.prec} m)</a>`;
+
+/* ---------- Datos del día ---------- */
+const nombreDe = id => (ST.ref.choferes.find(c => c.id === id) || {}).nombre || "Sin chofer";
+const sucDe = id => ST.ref.sucursales.find(s => s.id === id) || {id, nombre:id === "sin-sucursal" ? "Sucursal sin cargar en el TMS" : "Sucursal", direccion:"", horario:""};
+const patenteDe = id => (ST.ref.camiones.find(c => c.id === id) || {}).patente || "";
+async function cargarDia(silencioso){
+  try {
+    if (!ST.ref) ST.ref = await DB.ref();
+    const hoy = hoyISO(), ayer = hoyISO(new Date(Date.now() - 864e5));
+    const [sh, sa, regs] = await Promise.all([DB.salidasDia(hoy), DB.salidasDia(ayer), DB.registros(ayer, hoy)]);
+    ST.reg = Object.fromEntries(regs.map(r => [r.id, r]));
+    pendientes().forEach(p => ST.reg[p.id] = fusionar(ST.reg[p.id] || {}, p.datos));
+    const guias = await DB.guiasDe([...sh, ...sa].map(s => s.id));
+    ST.guias = guias;
+    // de ayer, solo los viajes que quedaron a medias en la app
+    ST.salidas = [...sh, ...sa.filter(s => ST.reg[s.id] && !viajeTerminado(s))].sort((a, b) => String(a.salidaAt || a.fecha).localeCompare(String(b.salidaAt || b.fecha)));
+    $("hdato").textContent = (PRUEBA ? "PRUEBA · " : "") + new Date().toLocaleDateString("es-AR", {weekday:"long", day:"numeric", month:"long"});
+  } catch (e) {
+    if (!silencioso) $("vista").innerHTML = `<div class="vacio">No se pudieron leer los viajes del TMS.<br><small>${esc(e.message || e)}</small><br><br><button class="chip" data-accion="recargar">Volver a intentar</button></div>`;
+    throw e;
+  }
+}
+const paradasDe = s => { const ids = [...new Set([...(s.sucursalIds || []), ...ST.guias.filter(g => g.salidaId === s.id).map(g => g.sucursalId)].filter(Boolean))]; return ids.length ? ids : ["sin-sucursal"]; };
+const viajeTerminado = s => { const r = ST.reg[s.id]; return !!r && paradasDe(s).every(id => r.paradas && r.paradas[id] && r.paradas[id].firma); };
+
+/* ---------- Vista: Mis viajes ---------- */
+function botonChofer(id){
+  const n = ST.salidas.filter(s => s.choferId === id).length;
+  return `<button data-chofer="${esc(id)}">${esc(nombreDe(id))}<small>${n ? n + " viaje(s) a sucursales" : "sin viajes a sucursales hoy"}</small></button>`;
+}
+// lista de choferes: los que tienen viaje hoy arriba; con texto en la lupa, busca entre todos (sin importar acentos ni mayúsculas)
+const sinAcento = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function listaChoferes(){
+  const conViaje = [...new Set(ST.salidas.map(s => s.choferId).filter(Boolean))];
+  const otros = ST.ref.choferes.filter(c => !conViaje.includes(c.id) && c.estado !== "Inactivo" && /chofer/i.test(c.puesto || "")).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const q = sinAcento(ST.busca).trim();
+  if (q) {
+    const palabras = q.split(/\s+/);
+    const hallados = [...conViaje, ...otros.map(c => c.id)].filter(id => { const n = sinAcento(nombreDe(id)); return palabras.every(p => n.includes(p)); });
+    return hallados.length ? `<div class="lista-chof">${hallados.map(botonChofer).join("")}</div>` : `<div class="vacio">No encontré a nadie con «${esc(ST.busca)}». Probá con tu apellido.</div>`;
+  }
+  return `${conViaje.length ? `<div class="lista-chof">${conViaje.map(botonChofer).join("")}</div>` : `<div class="vacio">Hoy todavía no hay viajes a sucursales cargados en el TMS.</div>`}
+    <details style="margin-top:14px"${conViaje.length ? "" : " open"}><summary>No estoy en la lista</summary><div class="lista-chof" style="margin-top:10px">${otros.map(c => botonChofer(c.id)).join("")}</div></details>`;
+}
+function vistaElegirChofer(){
+  return `<div class="card"><h2>¿Quién sos?</h2><div class="suave">Tocá tu nombre o buscalo con la lupa.</div>
+    <label class="busca"><span aria-hidden="true">🔍</span><input id="buscaChofer" type="search" placeholder="Buscá tu nombre o apellido" autocomplete="off" value="${esc(ST.busca)}" aria-label="Buscar chofer"></label></div>
+    <div id="listaChof">${listaChoferes()}</div>`;
+}
+function vistaViajes(){
+  if (!ST.chofer) return vistaElegirChofer();
+  const mios = ST.salidas.filter(s => s.choferId === ST.chofer.id);
+  const nPend = pendientes().length;
+  let h = nPend ? `<div class="pend">⏳ ${nPend} marca(s) guardada(s) en el celular, esperando señal para subirse. <button class="chip" data-accion="subir">Subir ahora</button></div>` : "";
+  h += `<div class="card"><h2>${esc(ST.chofer.nombre)}</h2><div class="suave">${mios.length ? `Tenés ${mios.length} viaje(s) a sucursales.` : "No tenés viajes a sucursales hoy en el TMS."} Marcá cada paso en el momento: la app guarda la hora y la ubicación.</div>${ABIERTO && ST.copiaAt ? `<div class="suave" style="margin-top:6px;font-size:12px">Lista del TMS de las ${hhmm(ST.copiaAt)} · los viajes nuevos aparecen en hasta 10 minutos.</div>` : ""}</div>`;
+  if (!mios.length) return h + `<div class="vacio">Si tenés un viaje y no aparece, pedí en el depósito que lo carguen en el TMS como orden de «Sucursales» a tu nombre.<br><br><button class="chip" data-accion="recargar">Volver a buscar</button></div>`;
+  return h + mios.map(vistaUnViaje).join("");
+}
+function ultimaMarca(r){
+  const m = [];
+  if (r && r.salida) m.push({ruta:"salida", at:r.salida.at});
+  if (r && r.paradas) for (const [id, p] of Object.entries(r.paradas)) for (const [k] of PASOS) if (p[k] && !p.firma) m.push({ruta:`paradas.${id}.${k}`, at:p[k].at});
+  m.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  // la salida no se deshace si ya hay marcas en alguna sucursal
+  if (m[0] && m[0].ruta === "salida" && r.paradas && Object.values(r.paradas).some(p => p.llegada)) return null;
+  return m[0] && (Date.now() - new Date(m[0].at)) / 6e4 <= DESHACER_MIN ? m[0] : null;
+}
+function vistaParada(s, r, sid, i, gs, salio, enCurso){
+  const su = sucDe(sid), p = (r.paradas || {})[sid] || {}, gsu = gs.filter(g => (g.sucursalId || "sin-sucursal") === sid);
+  const sig = PASOS.find(([k]) => !p[k]);
+  const bloqueada = !salio || (enCurso && enCurso !== sid);
+  let h = `<div class="paso${p.firma ? " hecho" : ""}"><div class="num">${p.firma ? "✓" : i + 2}</div><div class="cuerpo"><div class="tit">${esc(su.nombre)}${su.codigo ? ` <span class="tag">Suc. ${esc(su.codigo)}</span>` : ""}</div>
+    <div class="suave">${esc(su.direccion || "")}${su.horario ? " · " + esc(su.horario) : ""}</div>`;
+  const actual = !p.firma && !bloqueada;   // solo la parada que toca muestra las guías abiertas (2026-12-16)
+  if (gsu.length) h += `<details${actual ? " open" : ""}><summary>${gsu.length} guía(s) · ${gsu.reduce((t, g) => t + (+g.unidades || 0), 0)} unidades</summary><ul class="guias">${gsu.map(g => `<li><span>${esc(g.nro)}${g.concepto ? " · " + esc(g.concepto) : ""}</span><span>${esc(g.unidades ?? "")} u.</span></li>`).join("")}</ul></details>`;
+  PASOS.forEach(([k, t]) => { if (p[k]) h += `<div style="margin-top:8px"><span class="suave">${t}:</span> <b class="hora" style="font-size:17px">${hhmm(p[k].at)}</b> ${gpsTxt(p[k])}</div>`; });
+  if (p.firma) h += `<div style="margin-top:8px"><span class="suave">Recibió:</span> <b>${esc(p.firma.nombre)}</b> ${p.firma.img ? `<img class="firma-mini" alt="Firma" src="${esc(p.firma.img)}">` : `<span class="tag ok">✓ firmó</span>`}</div>`;
+  else if (sig) h += `<button class="btn prim" style="margin-top:10px" data-marca="${sig[0]}" data-id="${esc(s.id)}" data-suc="${esc(sid)}" ${bloqueada ? "disabled" : ""}>${sig[2]}</button>${!salio ? `<div class="suave" style="margin-top:6px">Primero marcá la salida del parque.</div>` : bloqueada ? `<div class="suave" style="margin-top:6px">Primero terminá la entrega en la otra sucursal.</div>` : ""}`;
+  else h += `<button class="btn ok" style="margin-top:10px" data-firmar="${esc(sid)}" data-id="${esc(s.id)}">✍️ Firma de quien recibe</button>`;
+  return h + `</div></div>`;
+}
+function vistaUnViaje(s){
+  const r = ST.reg[s.id] || {}, par = paradasDe(s), gs = ST.guias.filter(g => g.salidaId === s.id), ult = ultimaMarca(r);
+  const enCurso = par.find(id => { const p = (r.paradas || {})[id]; return p && p.llegada && !p.firma; });
+  const salio = !!r.salida, term = viajeTerminado(s);
+  let h = term ? `<div class="hecho-viaje" role="status">✅ <b>Viaje terminado</b><span>Todas las sucursales firmaron. ¡Gracias!</span></div>` : "";
+  h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h2>Orden N° ${esc(s.nro || "")}${s.fecha !== hoyISO() ? ` · del ${fechaTxt(s.fecha)}` : ""}</h2>
+    <div class="suave">${esc(patenteDe(s.camionId))}${s.camionId ? " · " : ""}${gs.length} guía(s) · ${par.length} sucursal(es)</div></div>${term ? `<span class="tag ok">✓ Terminado</span>` : salio ? `<span class="tag av">En viaje</span>` : ""}</div>`;
+  h += `<div class="paso${salio ? " hecho" : ""}"><div class="num">${salio ? "✓" : "1"}</div><div class="cuerpo"><div class="tit">Salida del parque industrial</div>`;
+  h += salio ? `<div class="hora">${hhmm(r.salida.at)}</div>${gpsTxt(r.salida)}` : `<div class="suave" style="margin:4px 0 8px">${s.salidaAt ? "En el TMS figura la salida a las " + esc(String(s.salidaAt).slice(11, 16)) + ". " : ""}Tocá cuando el camión sale del parque.</div><button class="btn prim" data-marca="salida" data-id="${esc(s.id)}">🚚 Salí del parque</button>`;
+  h += `</div></div>`;
+  par.forEach((sid, i) => { h += vistaParada(s, r, sid, i, gs, salio, enCurso); });
+  if (ult) h += `<button class="chip" style="margin-top:6px" data-deshacer="${esc(ult.ruta)}" data-id="${esc(s.id)}">↩ Deshacer la última marca (${hhmm(ult.at)})</button>`;
+  return h + `</div>`;
+}
+
+/* ---------- Marcar ---------- */
+const baseViaje = s => ({fecha:s.fecha, nro:s.nro || null, choferId:s.choferId || null, choferNom:nombreDe(s.choferId), patente:patenteDe(s.camionId), actualizado:new Date().toISOString(), por:ST.mail || ST.yo || ""});
+let marcando = false;
+async function marcar(paso, salidaId, sucId){
+  if (marcando) return;
+  const s = ST.salidas.find(x => x.id === salidaId); if (!s) return;
+  marcando = true;
+  document.querySelectorAll("[data-marca]").forEach(b => { b.disabled = true; if (b.dataset.id === salidaId && b.dataset.marca === paso && (b.dataset.suc || "") === (sucId || "")) b.textContent = "⏳ Guardando…"; });
+  try {
+    const at = new Date().toISOString();           // la hora es la del toque, aunque el GPS tarde
+    avisar("Guardando la hora y tomando la ubicación…", GPS_TIMEOUT_MS + 2000);
+    const g = await tomarGPS();
+    const marca = {at, ...g, chofer:ST.chofer ? ST.chofer.nombre : ""};
+    const datos = baseViaje(s);
+    if (paso === "salida") datos.salida = marca;
+    else datos.paradas = {[sucId]: {nombre:sucDe(sucId).nombre, [paso]: marca}};
+    await guardarMarca(salidaId, datos);
+    if (paso === "fin") abrirFirma(salidaId, sucId);
+    else avisar(`✓ ${paso === "salida" ? "Salida" : PASOS.find(p => p[0] === paso)[1]} a las ${hhmm(at)}${g.err ? " (sin GPS: " + g.err + ")" : ""}`);
+  } finally { marcando = false; }
+}
+async function deshacer(ruta, salidaId){
+  if (!confirm("¿Deshacer esta marca? Vas a tener que marcarla de nuevo.")) return;
+  try { await subirPendientes(); await DB.borrar(salidaId, ruta); }
+  catch (e) { return avisar("No se pudo deshacer (sin señal). Probá de nuevo en un rato."); }
+  const partes = ruta.split("."); let o = ST.reg[salidaId]; for (const p of partes.slice(0, -1)) o = o && o[p]; if (o) delete o[partes[partes.length - 1]];
+  pintar(); avisar("Marca borrada.");
+}
+
+/* ---------- Firma ---------- */
+const FIRMA = {salidaId:null, sucId:null, trazos:0};
+function abrirFirma(salidaId, sucId){
+  Object.assign(FIRMA, {salidaId, sucId, trazos:0});
+  const s = ST.salidas.find(x => x.id === salidaId), gs = ST.guias.filter(g => g.salidaId === salidaId && (g.sucursalId || "sin-sucursal") === sucId);
+  const unid = gs.reduce((t, g) => t + (+g.unidades || 0), 0);
+  $("firmaSuc").textContent = sucDe(sucId).nombre + (gs.length ? ` · recibe ${gs.length} guía(s) · ${unid} unidades` : "") + (s && s.nro ? ` · Orden N° ${s.nro}` : "");
+  $("firmaNombre").value = "";
+  limpiarFirma(); $("aviso").hidden = true; $("firmaVelo").hidden = false; document.body.classList.add("firmando"); $("firmaNombre").focus();
+}
+function limpiarFirma(){ const c = $("firmaCanvas"), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); FIRMA.trazos = 0; }
+(function prepararCanvas(){
+  const c = $("firmaCanvas"), x = c.getContext("2d"); let dib = false, ult = null;
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener("pointerdown", e => { dib = true; ult = pos(e); c.setPointerCapture(e.pointerId); FIRMA.trazos++; });
+  c.addEventListener("pointermove", e => { if (!dib) return; const p = pos(e); x.strokeStyle = "#0B1B3D"; x.lineWidth = 3; x.lineCap = "round"; x.beginPath(); x.moveTo(...ult); x.lineTo(...p); x.stroke(); ult = p; });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => c.addEventListener(t, () => dib = false));
+})();
+$("firmaBorrar").onclick = limpiarFirma;
+$("firmaCancelar").onclick = () => { $("firmaVelo").hidden = true; document.body.classList.remove("firmando"); avisar("La entrega queda sin firmar: tocá «Firma de quien recibe» para completarla."); pintar(); };
+$("firmaOk").onclick = async () => {
+  const nombre = $("firmaNombre").value.trim();
+  if (nombre.length < 3) return avisar("Escribí el nombre de quien recibe.");
+  if (!FIRMA.trazos) return avisar("Falta la firma en el recuadro blanco.");
+  const s = ST.salidas.find(x => x.id === FIRMA.salidaId); if (!s) return;
+  if ($("firmaOk").disabled) return;
+  $("firmaOk").disabled = true; setTimeout(() => { $("firmaOk").disabled = false; }, 1500);
+  const img = $("firmaCanvas").toDataURL("image/png");
+  $("firmaVelo").hidden = true; document.body.classList.remove("firmando");
+  await guardarMarca(s.id, {...baseViaje(s), paradas:{[FIRMA.sucId]: {firma:{nombre, img, at:new Date().toISOString()}}}});
+  avisar("✓ Entrega firmada por " + nombre);
+};
+
+/* ---------- Tablero ---------- */
+function rangoPeriodo(p){
+  const h = new Date(), hoy = hoyISO(h);
+  if (p === "hoy") return [hoy, hoy];
+  if (p === "semana") { const d = new Date(h); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [hoyISO(d), hoy]; }
+  if (p === "mesant") { const a = new Date(h.getFullYear(), h.getMonth() - 1, 1), b = new Date(h.getFullYear(), h.getMonth(), 0); return [hoyISO(a), hoyISO(b)]; }
+  if (p === "rango") return [ST.tab2.desde || hoy, ST.tab2.hasta || hoy];
+  return [hoy.slice(0, 8) + "01", hoy];
+}
+async function cargarTablero(){
+  const T = ST.tab2; if (T.cargando) return;
+  T.cargando = true; T.error = null; pintar();
+  try {
+    if (!ST.ref) ST.ref = await DB.ref();
+    const [a, b] = rangoPeriodo(T.periodo);
+    const [regs, sal] = await Promise.all([DB.registros(a, b), DB.salidasRango(a, b)]);
+    T.datos = {a, b, regs, sal, filas:filasTablero(regs)};
+  } catch (e) { T.error = e.message || String(e); }
+  T.cargando = false; pintar();
+}
+// una fila por sucursal entregada: viaje (salida o entrega anterior → llegada), espera (llegada → descarga), descarga (inicio → fin)
+function filasTablero(regs){
+  const out = [];
+  regs.forEach(r => {
+    const ps = Object.entries(r.paradas || {}).map(([id, p]) => ({id, ...p})).filter(p => p.llegada).sort((x, y) => x.llegada.at.localeCompare(y.llegada.at));
+    let desde = r.salida ? r.salida.at : null;
+    ps.forEach(p => {
+      const ini = p.inicio && p.inicio.at, fin = p.fin && p.fin.at, enSuc = minEntre(p.llegada.at, fin);
+      const marcas = [r.salida, p.llegada, p.inicio, p.fin].filter(Boolean);
+      out.push({fecha:r.fecha, nro:r.nro, chofer:r.choferNom || "", patente:r.patente || "", suc:p.nombre || sucDe(p.id).nombre,
+        salida:r.salida && r.salida.at, llegada:p.llegada.at, inicio:ini, fin,
+        viaje:minEntre(desde, p.llegada.at), espera:minEntre(p.llegada.at, ini), descarga:minEntre(ini, fin), total:minEntre(r.salida && r.salida.at, fin),
+        firma:p.firma || null, gpsOk:marcas.every(m => !m.err && m.prec != null && m.prec <= GPS_IMPRECISO_M),
+        junto:enSuc != null && enSuc < TODO_JUNTO_MIN, llegadaGps:p.llegada});
+      desde = fin || null;
+    });
+  });
+  return out.sort((x, y) => String(y.llegada).localeCompare(String(x.llegada)));
+}
+function agrupar(filas, clave){
+  const g = {};
+  filas.forEach(f => { const k = f[clave] || "—"; (g[k] = g[k] || []).push(f); });
+  return Object.entries(g).map(([k, fs]) => ({k, n:fs.length, viaje:prom(fs.map(f => f.viaje)), espera:prom(fs.map(f => f.espera)), descarga:prom(fs.map(f => f.descarga)),
+    firmadas:fs.filter(f => f.firma).length, junto:fs.filter(f => f.junto).length, sinGps:fs.filter(f => !f.gpsOk).length})).sort((a, b) => b.n - a.n);
+}
+const kpi = (v, u, l) => `<div class="kpi"><div class="v">${v}${u ? ` <small>${u}</small>` : ""}</div><div class="l">${l}</div></div>`;
+const pct = (n, d) => d ? Math.round(n / d * 100) : "—";
+function tablaGrupo(tit, col, g){
+  return `<div class="card"><h3>${tit}</h3><div class="tabla"><table><thead><tr><th>${col}</th><th class="n">Entregas</th><th class="n">Viaje</th><th class="n">Espera</th><th class="n">Descarga</th><th class="n">Firmadas</th><th class="n">Todo junto</th><th class="n">Sin GPS</th></tr></thead><tbody>
+    ${g.map(x => `<tr><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${fmtMin(x.viaje)}</td><td class="n">${fmtMin(x.espera)}</td><td class="n">${fmtMin(x.descarga)}</td><td class="n">${x.firmadas}</td><td class="n">${x.junto || ""}</td><td class="n">${x.sinGps || ""}</td></tr>`).join("") || `<tr><td colspan="8" class="suave">Sin datos</td></tr>`}</tbody></table></div></div>`;
+}
+function tablaDetalle(filas){
+  const fila = f => `<tr><td>${fechaTxt(f.fecha)}</td><td>${esc(f.nro || "")}</td><td>${esc(f.chofer)}</td><td>${esc(f.suc)}</td><td class="n">${hhmm(f.salida)}</td><td class="n">${hhmm(f.llegada)}</td><td class="n">${hhmm(f.inicio)}</td><td class="n">${hhmm(f.fin)}</td>
+    <td class="n">${fmtMin(f.viaje)}</td><td class="n">${fmtMin(f.espera)}</td><td class="n">${fmtMin(f.descarga)}</td><td>${f.firma ? esc(f.firma.nombre) : `<span class="tag av">Sin firma</span>`}</td>
+    <td>${f.junto ? `<span class="tag av">Todo junto</span> ` : ""}${!f.gpsOk ? `<span class="tag av">GPS</span> ` : ""}${f.llegadaGps && !f.llegadaGps.err ? `<a href="https://www.google.com/maps?q=${f.llegadaGps.lat},${f.llegadaGps.lng}" target="_blank" rel="noopener noreferrer">mapa</a>` : ""}</td></tr>`;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3>Detalle de entregas</h3><button class="chip" data-accion="csv">⬇ Descargar para Excel</button></div>
+    <div class="suave">«Todo junto»: la llegada y el fin de la entrega se marcaron con menos de ${TODO_JUNTO_MIN} min de diferencia (no se marcó en el momento). «GPS»: alguna marca sin ubicación o con más de ${GPS_IMPRECISO_M} m de error.</div>
+    <div class="tabla"><table><thead><tr><th>Fecha</th><th>Orden</th><th>Chofer</th><th>Sucursal</th><th class="n">Salida</th><th class="n">Llegada</th><th class="n">Inicio descarga</th><th class="n">Fin</th><th class="n">Viaje</th><th class="n">Espera</th><th class="n">Descarga</th><th>Recibió</th><th></th></tr></thead><tbody>
+    ${filas.map(fila).join("") || `<tr><td colspan="13" class="suave">Todavía no hay entregas registradas en este período.</td></tr>`}</tbody></table></div></div>`;
+}
+function vistaTablero(){
+  const T = ST.tab2;
+  const per = [["hoy","Hoy"],["semana","Esta semana"],["mes","Este mes"],["mesant","Mes anterior"],["rango","Elegir fechas"]];
+  let h = `<div class="filtros">${per.map(([k, t]) => `<button class="chip" data-periodo="${k}" aria-pressed="${T.periodo === k}">${t}</button>`).join("")}
+    ${T.periodo === "rango" ? `<input type="date" id="tDesde" value="${esc(T.desde || hoyISO())}"> a <input type="date" id="tHasta" value="${esc(T.hasta || hoyISO())}"> <button class="chip" data-accion="tver">Ver</button>` : ""}</div>`;
+  if (T.error) return h + `<div class="vacio">No se pudo leer: ${esc(T.error)}<br><br><button class="chip" data-accion="trecargar">Reintentar</button></div>`;
+  if (T.cargando || !T.datos) return h + `<div class="vacio">${T.periodo === "rango" && !T.cargando ? "Elegí las fechas y tocá «Ver»." : "Leyendo…"}</div>`;
+  const {filas, sal, regs, a, b} = T.datos;
+  const conReg = new Set(regs.filter(r => r.salida || Object.keys(r.paradas || {}).length).map(r => r.id));
+  const salIds = new Set(sal.map(s => s.id)), registradas = [...conReg].filter(id => salIds.has(id)).length;
+  const sinReg = sal.filter(s => !conReg.has(s.id));
+  h += `<div class="suave" style="margin-bottom:8px">Del ${fechaTxt(a)} al ${fechaTxt(b)} · ${filas.length} entrega(s) registrada(s)</div><div class="kpis">
+    ${kpi(pct(registradas, sal.length), sal.length ? "%" : "", `Viajes del TMS registrados en la app (${registradas} de ${sal.length})`)}
+    ${kpi(fmtMin(prom(filas.map(f => f.viaje))), "", "Viaje promedio (parque → sucursal)")}
+    ${kpi(fmtMin(prom(filas.map(f => f.espera))), "", "Espera promedio hasta descargar")}
+    ${kpi(fmtMin(prom(filas.map(f => f.descarga))), "", "Descarga promedio")}
+    ${kpi(pct(filas.filter(f => f.firma).length, filas.length), filas.length ? "%" : "", "Entregas con firma")}
+    ${kpi(pct(filas.filter(f => f.gpsOk && !f.junto).length, filas.length), filas.length ? "%" : "", "Marcadas en el momento, con GPS")}</div>`;
+  h += tablaGrupo("Por sucursal", "Sucursal", agrupar(filas, "suc")) + tablaGrupo("Por chofer", "Chofer", agrupar(filas, "chofer")) + tablaDetalle(filas);
+  if (sinReg.length) h += `<div class="card"><h3>Viajes del TMS sin registrar en la app (${sinReg.length})</h3><div class="tabla"><table><thead><tr><th>Fecha</th><th>Orden</th><th>Chofer</th><th>Sucursales</th></tr></thead><tbody>
+    ${sinReg.sort((x, y) => y.fecha.localeCompare(x.fecha)).map(s => `<tr><td>${fechaTxt(s.fecha)}</td><td>${esc(s.nro || "")}</td><td>${esc(nombreDe(s.choferId))}</td><td>${esc((s.sucursalIds || []).map(id => sucDe(id).nombre).join(", "))}</td></tr>`).join("")}</tbody></table></div></div>`;
+  return h;
+}
+function descargarCSV(){
+  const f = ST.tab2.datos.filas, q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, n = m => m == null ? "" : String(Math.round(m));
+  const filas = [["Fecha","Orden","Chofer","Patente","Sucursal","Salida","Llegada","Inicio descarga","Fin entrega","Viaje (min)","Espera (min)","Descarga (min)","Total (min)","Recibió","Todo junto","GPS OK"]]
+    .concat(f.map(x => [x.fecha, x.nro, x.chofer, x.patente, x.suc, hhmm(x.salida), hhmm(x.llegada), hhmm(x.inicio), hhmm(x.fin), n(x.viaje), n(x.espera), n(x.descarga), n(x.total), x.firma ? x.firma.nombre : "", x.junto ? "Sí" : "", x.gpsOk ? "Sí" : "No"]));
+  const blob = new Blob(["﻿" + filas.map(r => r.map(q).join(";")).join("\r\n")], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `entregas-sucursales_${ST.tab2.datos.a}_${ST.tab2.datos.b}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- Pintar y eventos ---------- */
+function pintar(){
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === ST.tab));
+  $("cambiar").hidden = !(ST.tab === "viajes" && ST.chofer);
+  if (!ST.ref) return;
+  $("vista").innerHTML = ST.tab === "viajes" ? vistaViajes() : vistaTablero();
+}
+document.querySelector("nav.tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (!b) return; if (ES_MOVIL) return; ST.tab = b.dataset.tab; if (ST.tab === "tablero" && !ST.tab2.datos && ST.tab2.periodo !== "rango") cargarTablero(); pintar(); });
+$("vista").addEventListener("input", e => { if (e.target.id !== "buscaChofer") return; ST.busca = e.target.value; $("listaChof").innerHTML = listaChoferes(); });
+$("cambiar").onclick = () => { ST.busca = ""; ST.chofer = null; pintar(); };
+$("vista").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.chofer) { ST.chofer = {id:t.dataset.chofer, nombre:nombreDe(t.dataset.chofer)}; ST.busca = ""; window.scrollTo(0, 0); return pintar(); }
+  if (t.dataset.marca) return marcar(t.dataset.marca, t.dataset.id, t.dataset.suc);
+  if (t.dataset.firmar) return abrirFirma(t.dataset.id, t.dataset.firmar);
+  if (t.dataset.deshacer) return deshacer(t.dataset.deshacer, t.dataset.id);
+  if (t.dataset.periodo) { ST.tab2.periodo = t.dataset.periodo; ST.tab2.datos = null; ST.tab2.error = null; if (t.dataset.periodo !== "rango") cargarTablero(); return pintar(); }
+  const acc = t.dataset.accion;
+  if (acc === "subir") return subirPendientes().then(ok => { avisar(ok ? "✓ Marcas subidas." : "Todavía sin señal."); pintar(); });
+  if (acc === "recargar") return cargarDia().then(pintar).catch(() => {});
+  if (acc === "tver") { ST.tab2.desde = $("tDesde").value; ST.tab2.hasta = $("tHasta").value; ST.tab2.datos = null; return cargarTablero(); }
+  if (acc === "trecargar") { ST.tab2.datos = null; return cargarTablero(); }
+  if (acc === "csv") return descargarCSV();
+});
+
+/* ---------- Arranque ---------- */
+// en el celular (lo usan los choferes) no se muestra el Tablero: solo «Mis viajes». El Tablero se mira desde la PC.
+const ES_MOVIL = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || matchMedia("(pointer:coarse) and (max-width: 820px)").matches;
+if (ES_MOVIL || ABIERTO) { document.body.classList.add("movil"); ST.tab = "viajes"; }
+localStorage.removeItem(K_CHOFER_VIEJO);   // la versión anterior lo recordaba: se borra
+(async () => {
+  if (ABIERTO && !CLAVE) { $("vista").innerHTML = `<div class="vacio">Este link está incompleto.<br>Abrí el link de Entregas a Sucursales que te pasaron en el depósito.</div>`; return; }
+  if (ABIERTO) { ST.yo = "Link de choferes"; try { document.getElementById("btn-escritorio").style.display = "none"; } catch (e) {} }
+  else if (!PRUEBA) { const d = await PortalAcceso.listo; if (!d) return; ST.yo = d.nombre || d.mail; ST.mail = d.mail || ""; }
+  try { await cargarDia(); } catch (e) { return; }
+  await subirPendientes();
+  pintar();
+  // se refresca cada 2 minutos (por si el depósito carga viajes o guías nuevas), salvo con la firma abierta o marcando
+  setInterval(() => { if ($("firmaVelo").hidden && ST.tab === "viajes" && !marcando) cargarDia(true).then(pintar).catch(() => {}); }, 120000);
+})();
+</script>
+<!-- Botón para volver al Escritorio Portal -->
+<a id="btn-escritorio" href="https://fabriziovischi10-a11y.github.io/ecommerceportal/escritorio.html" title="Volver al Escritorio" aria-label="Volver al Escritorio">
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Escritorio</span></a>
+<style>
+#btn-escritorio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:0;height:46px;padding:0 13px;border-radius:999px;
+  background:linear-gradient(145deg,#2f6bd1,#1f4a9b);color:#fff;text-decoration:none;font:700 14px/1 "Figtree","Montserrat","Segoe UI",system-ui,sans-serif;
+  box-shadow:0 10px 24px -8px rgba(14,39,86,.65),0 0 0 2px #ffd100;opacity:.92;transition:opacity .2s,transform .2s,gap .25s}
+#btn-escritorio svg{width:20px;height:20px;flex:none;stroke:#ffd100;fill:none;stroke-width:2.2}
+#btn-escritorio span{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .25s}
+#btn-escritorio:hover,#btn-escritorio:focus-visible{opacity:1;transform:translateY(-2px);gap:8px;outline:none}
+#btn-escritorio:hover span,#btn-escritorio:focus-visible span{max-width:100px}
+@media print{#btn-escritorio{display:none!important}}
+</style>
+<script>
+/* Si debajo del botón hay una barra fija (por ej. la barra de pestañas del celular), lo sube por encima. */
+(function(){var b=document.getElementById("btn-escritorio");if(!b)return;
+function ubicar(){b.style.bottom="";var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;b.style.visibility="hidden";var e=document.elementFromPoint(x,y);b.style.visibility="";
+for(var p=e;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){var cs=getComputedStyle(p);if(cs.position==="fixed"||cs.position==="sticky"){var top=p.getBoundingClientRect().top;if(top>innerHeight/2)b.style.bottom=(innerHeight-top+12)+"px";break;}}}
+addEventListener("load",function(){setTimeout(ubicar,600)});addEventListener("resize",function(){clearTimeout(ubicar.t);ubicar.t=setTimeout(ubicar,250)});})();
+</script>
+</body>
+</html>
