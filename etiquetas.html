@@ -107,6 +107,8 @@ label.chk{display:flex;gap:8px;align-items:center;color:var(--suave);font-weight
   .marco .et{zoom:1}
   .marco+.marco{break-before:page}
 }
+/* táctil (celular/tablet): botones de al menos 44 px para tocar con guantes */
+@media (pointer:coarse){.tabs button,.pfila button{min-height:44px;padding-top:10px;padding-bottom:10px}.marco .quitar{width:40px;height:40px;line-height:40px;top:-14px;right:-14px}}
 </style>
 </head>
 <body>
@@ -159,8 +161,9 @@ function deposito(u) {
   if (u === "REBAL01") return "Piso Depósito 1";        // posiciones de piso donde se arman los pálets nuevos
   if (u === "REBAL1501") return "Piso Depósito 15";
   const m = /^D\d\d([A-Z]+)\d/.exec(u);
-  if (m) { const l = m[1], n = l.length === 1 ? l.charCodeAt(0) - 64 : 26 + l.charCodeAt(1) - 64;
-           return n <= 10 ? "Depósito 15" : n <= 33 ? "Depósito 3" : n <= 49 ? "Depósito 1" : ""; }
+  // pasillo → número: A=1 … Z=26, AA=27 … AZ=52, BA=53 … (igual que Reposición). A–J Dep. 15, K–AG Dep. 3, AH–AW Dep. 1, AX–BQ galpón nuevo
+  if (m) { const l = m[1], n = [...l].reduce((t, c) => t * 26 + c.charCodeAt(0) - 64, 0);
+           return n <= 10 ? "Depósito 15" : n <= 33 ? "Depósito 3" : n <= 49 ? "Depósito 1" : n <= 69 ? "Galpón nuevo" : ""; }
   if (/^TRASBASE15/.test(u)) return "Depósito 15";
   if (/^TRASBASE01$/.test(u)) return "Depósito 1";
   if (/^(REBAL02|REBALDEXT|TRASBASE03|PAS01|PICK01)/.test(u)) return "Depósito 3";
