@@ -512,17 +512,29 @@ function fechaLocalHoy() {
 const MARCA_LEJOS_M = 300; // el chofer marca a más de esto de donde solemos entregar → se le pregunta antes de guardar
 const TANDA_SEG = 120;     // ya marcó a OTRO cliente hace menos de esto → se le pregunta (marcar en tanda no ubica a nadie)
 
+/* Pines corregidos a mano en Logística › Armar ruta (2026-12-17): ubicaciones_aprendidas/manuales =
+   { porCliente: { [clienteId]: { lat, lng, por, en } } }. Van aparte para que el cálculo de cada mañana no los pise,
+   y mandan sobre lo aprendido. */
+const DOC_UBIC_MANUALES = "ubicaciones_aprendidas/manuales";
+
 function useUbicacionesAprendidas(db) {
-  const [porCliente, setPorCliente] = useState({});
+  const [aprendidas, setAprendidas] = useState({});
+  const [manuales, setManuales] = useState({});
   useEffect(() => {
     if (!db) return;
-    const unsub = db.doc("ubicaciones_aprendidas/clientes").onSnapshot(
-      (snap) => setPorCliente((snap.exists && snap.data() && snap.data().porCliente) || {}),
-      (e) => console.error("Error leyendo ubicaciones aprendidas:", e)
+    const leer = (ruta, set) => db.doc(ruta).onSnapshot(
+      (snap) => set((snap.exists && snap.data() && snap.data().porCliente) || {}),
+      (e) => console.error("Error leyendo " + ruta + ":", e)
     );
-    return () => unsub();
+    const u1 = leer("ubicaciones_aprendidas/clientes", setAprendidas);
+    const u2 = leer(DOC_UBIC_MANUALES, setManuales);
+    return () => { u1(); u2(); };
   }, [db]);
-  return porCliente;
+  return useMemo(() => {
+    const todas = { ...aprendidas };
+    Object.entries(manuales).forEach(([id, u]) => { if (u && u.lat != null && u.lng != null) todas[id] = { ...u, estado: "verde", fuente: "manual" }; });
+    return todas;
+  }, [aprendidas, manuales]);
 }
 
 /** Devuelve los clientes con la ubicación aprendida encima de la del domicilio (sin tocar la lista original). */
@@ -530,9 +542,13 @@ function aplicarAprendidas(clientes, porCliente) {
   if (!porCliente || !Object.keys(porCliente).length) return clientes;
   return clientes.map((c) => {
     const u = porCliente[c.id];
-    if (!u || u.lat == null || u.lng == null) return c;
-    if (c.lat === u.lat && c.lng === u.lng && c.geoEstado === u.estado) return c;
-    return { ...c, lat: u.lat, lng: u.lng, geoFuente: "aprendida", geoEstado: u.estado, geoFallo: false };
+    if (!u || u.lat == null || u.lng == null) {
+      // ya no está en lo aprendido ni en lo manual (por ejemplo, se quitó el pin): queda el punto, sin la marca
+      return c.geoFuente === "aprendida" ? { ...c, geoFuente: null, geoEstado: null, geoManual: false } : c;
+    }
+    const manual = u.fuente === "manual";
+    if (c.lat === u.lat && c.lng === u.lng && c.geoEstado === u.estado && !!c.geoManual === manual) return c;
+    return { ...c, lat: u.lat, lng: u.lng, geoFuente: "aprendida", geoEstado: u.estado, geoManual: manual, geoFallo: false };
   });
 }
 
@@ -1349,6 +1365,90 @@ function analizarRecorrido(plan, puntosDia, linea) {
 
 function horaCorta(iso) {
   return new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Texto seguro para meter en HTML de Leaflet (los nombres vienen del Excel de facturas). */
+function escHtml(t) {
+  return String(t == null ? "" : t).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+/** Color y texto de cada pin según de dónde sale la ubicación del cliente. */
+function tipoPin(c) {
+  if (c.geoManual) return { color: "#2563EB", txt: "marcada a mano" };
+  if (c.geoFuente === "aprendida") return c.geoEstado === "verde" ? { color: "#1D7A5A", txt: "ubicación real" } : { color: "#C98A0B", txt: "ubicación probable" };
+  return { color: "#8A93A8", txt: "domicilio aproximado" };
+}
+
+/** Mapa de Armar ruta (2026-12-17): un pin numerado por parada; se arrastra para corregir dónde vive el cliente.
+ *  onMover(cliente, {lat, lng}) devuelve true si se guardó; si no, el pin vuelve a su lugar. */
+function MapaPines({ clientes, deposito, onMover }) {
+  const contRef = useRef(null);
+  const mapaRef = useRef(null);
+  const capaRef = useRef(null);
+  const encuadradoRef = useRef(false);
+  const moverRef = useRef(onMover);
+  moverRef.current = onMover;
+  const conPos = clientes.filter((c) => c.lat != null && c.lng != null);
+  const firma = clientes.map((c) => `${c.id}:${c.lat}:${c.lng}:${c.geoEstado || ""}:${c.geoManual ? 1 : 0}`).join("|") + (deposito ? `|d${deposito.lat}` : "");
+
+  useEffect(() => {
+    if (!window.L || !contRef.current || mapaRef.current) return;
+    const mapa = L.map(contRef.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mapa);
+    mapa.setView([-26.82, -65.21], 12);
+    capaRef.current = L.layerGroup().addTo(mapa);
+    mapaRef.current = mapa;
+    return () => { mapa.remove(); mapaRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!mapa) return;
+    const capa = capaRef.current;
+    capa.clearLayers();
+    if (deposito && deposito.lat != null) {
+      L.circleMarker([deposito.lat, deposito.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#111827", fillOpacity: 1 })
+        .bindTooltip("Depósito", { direction: "top" }).addTo(capa);
+    }
+    clientes.forEach((c, i) => {
+      if (c.lat == null || c.lng == null) return;
+      const t = tipoPin(c);
+      const m = L.marker([c.lat, c.lng], {
+        draggable: true, autoPan: true,
+        icon: L.divIcon({
+          className: "",
+          html: `<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${t.color};border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font:700 11px/1 sans-serif">${i + 1}</span></div>`,
+          iconSize: [26, 26], iconAnchor: [13, 26],
+        }),
+      }).bindTooltip(`<b>${i + 1}. ${escHtml(c.nombre)}</b><br>${t.txt}<br><i>Arrastrá el pin para corregirlo</i>`, { direction: "top", offset: [0, -24] }).addTo(capa);
+      m.on("dragend", async () => {
+        const p = m.getLatLng();
+        const ok = await moverRef.current(c, { lat: p.lat, lng: p.lng });
+        if (!ok) m.setLatLng([c.lat, c.lng]);
+      });
+    });
+    if (!encuadradoRef.current && conPos.length) {
+      mapa.fitBounds(L.latLngBounds(conPos.map((c) => [c.lat, c.lng])), { padding: [36, 36], maxZoom: 15 });
+      encuadradoRef.current = true;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firma]);
+
+  if (!window.L) {
+    return <p className="text-xs mb-3" style={{ color: "var(--slate)" }}>No se pudo cargar el mapa. Revisá la conexión y recargá la página.</p>;
+  }
+  const sinPos = clientes.length - conPos.length;
+  return (
+    <div className="mb-4">
+      <div ref={contRef} style={{ height: 420, borderRadius: 14, overflow: "hidden", border: "1px solid var(--line)", zIndex: 0 }} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] font-semibold" style={{ color: "var(--slate)" }}>
+        {[["#1D7A5A", "ubicación real"], ["#C98A0B", "probable"], ["#2563EB", "marcada a mano"], ["#8A93A8", "domicilio aproximado"]].map(([col, txt]) => (
+          <span key={txt} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 5, background: col, display: "inline-block" }} />{txt}</span>
+        ))}
+        <span>· Arrastrá un pin para corregir dónde vive el cliente{sinPos > 0 ? ` · ${sinPos} sin ubicación (no aparecen)` : ""}</span>
+      </div>
+    </div>
+  );
 }
 
 /** Mapa de una ruta: trazado planificado (azul punteado), recorrido real (verde), salidas de ruta (rojo). */
@@ -3255,6 +3355,40 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
     return { lista: lista.map((c) => coords[c.id] ? { ...c, ...coords[c.id] } : fallidosSet.has(c.id) ? { ...c, lat: null, lng: null } : c), fallidos };
   };
 
+  /** Pin arrastrado en el mapa: guarda la ubicación a mano (manda sobre la aprendida y el cálculo de cada mañana no la pisa). */
+  const moverPin = async (c, pos) => {
+    if (!db) return false;
+    if (!window.confirm(`¿Guardar la nueva ubicación de ${c.nombre}?\n\nDesde ahora la ruta automática y el aviso al chofer usan este punto.`)) return false;
+    try {
+      const usuario = window.firebase && firebase.auth && firebase.auth().currentUser;
+      await db.doc(DOC_UBIC_MANUALES).set({ porCliente: { [c.id]: {
+        lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6), por: (usuario && usuario.email) || "", en: new Date().toISOString(),
+      } } }, { merge: true });
+      setPropuesta(null);
+      setAvisoGeo(null);
+      return true;
+    } catch (e) {
+      console.error("Error guardando la ubicación a mano:", e);
+      setAvisoGeo("No se pudo guardar la ubicación. Revisá la conexión y probá de nuevo.");
+      return false;
+    }
+  };
+
+  /** Quita la ubicación marcada a mano: el cliente vuelve a la aprendida (o a la del domicilio). */
+  const quitarPinManual = async (c) => {
+    if (!db || !window.confirm(`¿Quitar la ubicación marcada a mano de ${c.nombre}?`)) return;
+    try {
+      const snap = await db.doc(DOC_UBIC_MANUALES).get();
+      const resto = { ...((snap.exists && snap.data() && snap.data().porCliente) || {}) };
+      delete resto[c.id];
+      await db.doc(DOC_UBIC_MANUALES).set({ porCliente: resto });
+      setPropuesta(null);
+    } catch (e) {
+      console.error("Error quitando la ubicación a mano:", e);
+      setAvisoGeo("No se pudo quitar la ubicación. Revisá la conexión y probá de nuevo.");
+    }
+  };
+
   const proponerRutaAutomatica = async () => {
     setPropuesta(null);
     setAvisoGeo(null);
@@ -3491,6 +3625,7 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
                   )}
                 </div>
               )}
+              <MapaPines clientes={ordenados} deposito={deposito} onMover={moverPin} />
               <div className="space-y-2">
                 {ordenados.map((c, i) => (
                   <div key={c.id} className="flex items-center gap-3 py-2.5 px-3 rounded-xl" style={{ background: "var(--paper)" }}>
@@ -3509,10 +3644,16 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
                       {!c.lat && (c.geoFallo || !(c.domicilio || c.localidad)) && (
                         <p className="text-[11px] font-semibold" style={{ color: "var(--amber)" }}>📍 sin ubicación en el mapa</p>
                       )}
-                      {c.geoFuente === "aprendida" && (
+                      {c.geoFuente === "aprendida" && !c.geoManual && (
                         <p className="text-[11px] font-semibold" style={{ color: "var(--teal)" }}
                           title={c.geoEstado === "verde" ? "Confirmada por el GPS de entregas anteriores y el LoJack" : "Sale de una entrega anterior; falta confirmarla con otra visita"}>
                           📍 {c.geoEstado === "verde" ? "ubicación real" : "ubicación probable"} (entregas anteriores)
+                        </p>
+                      )}
+                      {c.geoManual && (
+                        <p className="text-[11px] font-semibold flex items-center gap-2" style={{ color: "#2563EB" }}>
+                          📍 ubicación marcada a mano
+                          <button onClick={() => quitarPinManual(c)} className="de-focus underline" style={{ color: "var(--slate)" }}>Quitar</button>
                         </p>
                       )}
                     </div>
