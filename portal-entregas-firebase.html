@@ -505,6 +505,41 @@ function fechaLocalHoy() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/* 2026-12-17 · Ubicación REAL aprendida de cada cliente (GPS del celular al entregar + paradas del LoJack).
+   La calcula la PC de oficina (Desktop/ecommerce-rutas/aprender-ubicaciones.js) y la deja en
+   ubicaciones_aprendidas/clientes = { generado, porCliente: { [clienteId]: { lat, lng, estado: "verde"|"amarillo", fuente, dias } } }.
+   Pisa la ubicación por domicilio de OpenStreetMap, que queda a 3–5 km de la casa real. */
+const MARCA_LEJOS_M = 300; // el chofer marca a más de esto de donde solemos entregar → se le pregunta antes de guardar
+const TANDA_SEG = 120;     // ya marcó a OTRO cliente hace menos de esto → se le pregunta (marcar en tanda no ubica a nadie)
+
+function useUbicacionesAprendidas(db) {
+  const [porCliente, setPorCliente] = useState({});
+  useEffect(() => {
+    if (!db) return;
+    const unsub = db.doc("ubicaciones_aprendidas/clientes").onSnapshot(
+      (snap) => setPorCliente((snap.exists && snap.data() && snap.data().porCliente) || {}),
+      (e) => console.error("Error leyendo ubicaciones aprendidas:", e)
+    );
+    return () => unsub();
+  }, [db]);
+  return porCliente;
+}
+
+/** Devuelve los clientes con la ubicación aprendida encima de la del domicilio (sin tocar la lista original). */
+function aplicarAprendidas(clientes, porCliente) {
+  if (!porCliente || !Object.keys(porCliente).length) return clientes;
+  return clientes.map((c) => {
+    const u = porCliente[c.id];
+    if (!u || u.lat == null || u.lng == null) return c;
+    if (c.lat === u.lat && c.lng === u.lng && c.geoEstado === u.estado) return c;
+    return { ...c, lat: u.lat, lng: u.lng, geoFuente: "aprendida", geoEstado: u.estado, geoFallo: false };
+  });
+}
+
+function formatMetros(m) {
+  return m >= 1000 ? (m / 1000).toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " km" : Math.round(m) + " m";
+}
+
 /** Suma los km de un historial de puntos GPS con el mismo criterio que usa el celular del chofer
  *  (ignora movimientos de menos de 40 m y saltos de más de 150 km/h). */
 function kmDeHistorial(historial) {
@@ -3239,7 +3274,8 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
     // Los que tienen ubicación van en el orden propuesto; los que no, quedan al final para ubicarlos a mano.
     aplicarNuevoOrden([...r.orden.map((id) => porId[id]), ...sinUbicacion]);
     setZonas(zonas.map((z) => z.id === zonaId ? { ...z, kmEstimados: Math.round(r.km * 10) / 10 } : z));
-    setPropuesta({ km: r.km, metodo: r.metodo, sinUbicacion: sinUbicacion.length, sinDeposito: !origen });
+    setPropuesta({ km: r.km, metodo: r.metodo, sinUbicacion: sinUbicacion.length, sinDeposito: !origen,
+      reales: conUbicacion.filter((c) => c.geoFuente === "aprendida").length, conUbicacion: conUbicacion.length });
     setProponiendo(null);
   };
 
@@ -3445,6 +3481,9 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
                     Propuesta lista: ~{formatKm(propuesta.km)} {propuesta.metodo === "calles" ? "por calle (ida y vuelta al depósito)" : "en línea recta (el recorrido real por calle va a ser algo más largo)"}.
                   </p>
                   <p className="mt-0.5">Revisala y, si querés, ajustá el orden a mano antes de finalizar.</p>
+                  {propuesta.reales > 0 && (
+                    <p className="mt-0.5">📍 {propuesta.reales} de {propuesta.conUbicacion} paradas usan la ubicación real aprendida de entregas anteriores; el resto, la del domicilio (aproximada).</p>
+                  )}
                   {propuesta.sinUbicacion > 0 && (
                     <p className="mt-1" style={{ color: "var(--amber)" }}>
                       ⚠️ {propuesta.sinUbicacion} clientes no se pudieron ubicar en el mapa y quedaron al final de la lista. Ubicalos vos a mano.
@@ -3469,6 +3508,12 @@ function RutaTab({ db, choferes = [], vehiculos = [], zonas, setZonas, facturas,
                       {c.domicilio && <p className="text-xs truncate" style={{ color: "var(--slate)" }}>{c.domicilio}</p>}
                       {!c.lat && (c.geoFallo || !(c.domicilio || c.localidad)) && (
                         <p className="text-[11px] font-semibold" style={{ color: "var(--amber)" }}>📍 sin ubicación en el mapa</p>
+                      )}
+                      {c.geoFuente === "aprendida" && (
+                        <p className="text-[11px] font-semibold" style={{ color: "var(--teal)" }}
+                          title={c.geoEstado === "verde" ? "Confirmada por el GPS de entregas anteriores y el LoJack" : "Sale de una entrega anterior; falta confirmarla con otra visita"}>
+                          📍 {c.geoEstado === "verde" ? "ubicación real" : "ubicación probable"} (entregas anteriores)
+                        </p>
                       )}
                     </div>
                     <div className="flex flex-col gap-0.5 shrink-0">
@@ -5750,10 +5795,32 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     return f.cliente.trim().toLowerCase() === cli.nombre.trim().toLowerCase();
   });
 
+  const coincideCliente = (f, c) => (c.codigo && f.clienteCodigo) ? f.clienteCodigo.toLowerCase() === c.codigo.toLowerCase() : f.cliente.trim().toLowerCase() === c.nombre.trim().toLowerCase();
+
   const marcarEntregado = async (facturaId) => {
+    // Aviso 1 (2026-12-17): ya marcó a OTRO cliente hace menos de 2 min → marcar en tanda no deja saber dónde vive cada uno.
+    const extra = {};
+    const ultimaOtro = facturas
+      .filter((f) => f.zonaId === zonaId && f.estado === "entregado" && f.fechaHora && !(cliente && coincideCliente(f, cliente)))
+      .reduce((max, f) => Math.max(max, Date.parse(f.fechaHora) || 0), 0);
+    const hace = Math.round((Date.now() - ultimaOtro) / 1000);
+    if (ultimaOtro && hace >= 0 && hace < TANDA_SEG) {
+      extra.tanda = true;
+      if (!window.confirm(`Marcaste otra entrega hace ${hace} segundos.\n\nMarcá cada entrega cuando estás en la puerta del cliente: así la app aprende dónde vive cada uno y arma mejor la ruta.\n\n¿Estás ahora con ${cliente ? cliente.nombre : "este cliente"}?`)) return;
+    }
     setMarcando(facturaId);
     const ahora = new Date().toISOString();
-    const ubicacion = await obtenerUbicacion();
+    const pos = await obtenerUbicacion();
+    // Aviso 2: lejos (> 300 m) de donde solemos entregarle a este cliente (solo con ubicación confirmada, «verde»).
+    if (cliente && cliente.geoFuente === "aprendida" && cliente.geoEstado === "verde" && pos && pos.lat != null && (pos.precision || 0) <= 100) {
+      const metros = Math.round(distanciaKm(pos, cliente) * 1000);
+      extra.distClienteM = metros;
+      if (metros > MARCA_LEJOS_M && !window.confirm(`Estás a ${formatMetros(metros)} de donde solemos entregarle a ${cliente.nombre}.\n\n¿Ya le entregaste? Aceptar = marcar igual · Cancelar = todavía no llegué.`)) {
+        setMarcando(null);
+        return;
+      }
+    }
+    const ubicacion = { ...pos, ...extra };
     const facturasActualizadas = facturas.map((f) => f.id === facturaId ? { ...f, estado: "entregado", fechaHora: ahora, ubicacion } : f);
     let guardadoOk = await setFacturas(facturasActualizadas);
 
@@ -5782,7 +5849,6 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     setErrorGuardado(null);
 
     // Buscar la próxima parada, pero solo si este cliente ya no tiene más facturas pendientes
-    const coincideCliente = (f, c) => (c.codigo && f.clienteCodigo) ? f.clienteCodigo.toLowerCase() === c.codigo.toLowerCase() : f.cliente.trim().toLowerCase() === c.nombre.trim().toLowerCase();
 
     const quedanPendientesDeEsteCliente = cliente
       ? facturasActualizadas.some((f) => f.zonaId === zonaId && f.estado === "pendiente" && coincideCliente(f, cliente))
@@ -6322,7 +6388,9 @@ function App() {
   const assetsApi = useAssets();
   const [choferes, setChoferes, loadingC] = useDbListDoc(db, "meta/choferes");
   const [zonas, setZonas, loadingZ] = useDbListDoc(db, "meta/zonas");
-  const [clientes, setClientes, loadingCl] = useDbShardedByZona(db, "clientes_por_zona");
+  const [clientesBase, setClientes, loadingCl] = useDbShardedByZona(db, "clientes_por_zona");
+  const ubicAprendidas = useUbicacionesAprendidas(db);
+  const clientes = useMemo(() => aplicarAprendidas(clientesBase, ubicAprendidas), [clientesBase, ubicAprendidas]);
   const [facturas, setFacturas, loadingF] = useDbShardedByZona(db, "facturas_por_zona");
   const [vehiculos, setVehiculos, loadingV] = useDbListDoc(db, "meta/vehiculos");
   // Punto de salida de los camiones (se guarda como lista de un solo elemento: [{ direccion, lat, lng }])
