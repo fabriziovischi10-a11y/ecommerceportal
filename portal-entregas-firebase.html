@@ -5833,6 +5833,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     const transmitirUbicacion = async () => {
       const ubic = await obtenerUbicacion();
       if (cancelado || !ubic || !ubic.lat) return;
+      if (vivoPosRef.current) vivoPosRef.current(ubic);
       try {
         const ref = db.doc(`ubicaciones/${choferId}`);
         const snap = await ref.get();
@@ -5878,11 +5879,25 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   }, [choferId, db, vehiculoId]);
 
   // posición en vivo para el link de seguimiento (solo mientras la zona está «en camino»)
+  /* 2026-12-17 · el camión del link sale del GPS del CELULAR del chofer (el LoJack dejó de llegar).
+     Va al doc de la zona y al ecof_<token> de cada boleta pendiente que ya está en camino
+     (tomada, o zona con «Tomar reparto»). A las boletas se escribe cada VIVO_POS_SEG como mucho. */
+  const VIVO_POS_SEG = 90;
+  const ultVivoPos = useRef(0);
   function vivoPos(ubic) {
+    if (!db || !ubic || !ubic.lat) return;
+    const pos = { lat: Math.round(ubic.lat * 1e6) / 1e6, lng: Math.round(ubic.lng * 1e6) / 1e6, prec: ubic.precision || null, at: new Date().toISOString() };
     const v = vivoRef.current;
-    if (!db || !v || !v.activo || !v.vivoId || !ubic || !ubic.lat) return;
-    db.doc("hojaruta/datos/seguimiento_vivo/" + v.vivoId).set({ lat: Math.round(ubic.lat * 1e6) / 1e6, lng: Math.round(ubic.lng * 1e6) / 1e6, prec: ubic.precision || null, at: new Date().toISOString() }, { merge: true }).catch(() => {});
+    const zonaEnCamino = !!(v && v.activo && v.vivoId);
+    if (zonaEnCamino) db.doc("hojaruta/datos/seguimiento_vivo/" + v.vivoId).set(pos, { merge: true }).catch(() => {});
+    if (Date.now() - ultVivoPos.current < VIVO_POS_SEG * 1000) return;
+    const enCamino = facturas.filter((x) => x.estado === "pendiente" && (x.tomadoAt || (zonaEnCamino && x.zonaId === zonaId)));
+    if (!enCamino.length) return;
+    ultVivoPos.current = Date.now();
+    enCamino.forEach((x) => { vivoFactura(x.id, pos); });
   }
+  const vivoPosRef = useRef(null);
+  vivoPosRef.current = vivoPos;
   useEffect(() => {
     if (!db || !zonaId) { setVivoEco(null); return; }
     const u = db.doc("seguimiento_eco_vivo/" + zonaId).onSnapshot((sn) => {
