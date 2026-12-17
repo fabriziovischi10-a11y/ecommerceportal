@@ -4199,6 +4199,18 @@ function useLinksSeguimiento() {
   }, []);
   return links;
 }
+/* 2026-12-17 · «Avisar por WhatsApp que estoy llegando» lleva también el link de seguimiento
+   de las boletas pendientes del cliente (si la PC todavía no generó el link, sale el mensaje sin él). */
+function textoLlegando(cliente, pendientes, links) {
+  const base = `Hola! Le escribimos de Portal Distribuidora, en breve llega su pedido a ${cliente.domicilio || "su domicilio"}.`;
+  const conLink = (pendientes || []).filter((f) => links && links.map && links.map[f.id]);
+  if (!conLink.length) return base + " ¡Gracias por su compra!";
+  const lineas = conLink.map((f) => {
+    const cod = links.codigos && links.codigos[f.id];
+    return (conLink.length > 1 ? `Factura ${f.factura}: ` : "") + "https://distribuidora-portal-envios.github.io/?t=" + links.map[f.id] + (cod ? ` (código ${cod})` : "");
+  });
+  return base + "\nPuede ver dónde está el camión acá:\n" + lineas.join("\n") + "\n¡Gracias por su compra!";
+}
 function LinkSeguimiento({ token, factura, codigo }) {
   const [copiado, setCopiado] = useState(false);
   if (!token) return <span className="text-xs" style={{ color: "var(--slate)" }}>Link en unos minutos</span>;
@@ -6319,7 +6331,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
 
       {cliente.telefono ? (
         <a
-          href={`https://wa.me/${cliente.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola! Le escribimos de Portal Distribuidora, en breve llega su pedido a ${cliente.domicilio || "su domicilio"}. ¡Gracias por su compra!`)}`}
+          href={`https://wa.me/${cliente.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(textoLlegando(cliente, pendientes, linksChofer))}`}
           target="_blank"
           rel="noreferrer"
           className="de-focus w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold mb-3"
