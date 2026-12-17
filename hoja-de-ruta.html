@@ -3343,12 +3343,18 @@ function infFiltros(r){const F=UI.inf,f=r.f||[];
     +(f.includes("dep")?'<select id="if_dep" data-ui="inf.dep" aria-label="Depósito">'+opts([["","Todos los depósitos"]].concat(DEPOS),F.dep)+'</select>':"")
     +(r.grp?'<select id="if_g" data-ui="inf.grp" aria-label="Agrupar">'+opts(r.grp,F.grp||r.grp[0][0])+'</select>':"")+'</div>';
 }
+/* listas que llegaron al tope de registros (se completa al arrancar). 16/12: antes salía un cartel flotante en todas las pantallas;
+   ahora solo se avisa dentro de los informes, con la fecha desde la que el dato está completo. */
+const TOPE={};
+function topeNota(){const L=Object.keys(TOPE).filter(k=>TOPE[k]);if(!L.length)return"";
+  const desde=L.map(k=>(S[k]||[]).map(x=>String(x.fecha||"").slice(0,10)).filter(Boolean).sort()[0]).filter(Boolean).sort().pop();
+  return'<p class="mu" style="font-size:12.5px;margin:-4px 0 12px">ⓘ Para que el sistema ande rápido se cargan los últimos registros'+(desde?': los datos están completos desde el <b>'+fDL(desde)+'</b>. Un período anterior puede salir incompleto.':'. Un período largo puede salir incompleto.')+'</p>'}
 VIEWS.informe=function(){
   const r=infGet(UI.inf.id);if(!r){UI.route="informes";return VIEWS.informes()}
   const F=UI.inf;if(r.grp&&!r.grp.some(g=>g[0]===F.grp))F.grp=r.grp[0][0];
   const R=runInf(r.id,F);
   let h=ph(crumb(["Inicio","inicio"],["Informes","informes"],[r.t]),r.t,'<button class="btn pri w" data-act="inf-xlsx">'+IC.dl+'Excel</button><button class="btn w" data-act="inf-pdf">'+IC.file+'Imprimir / PDF</button>',r.ill);
-  h+='<p class="lead">'+esc(r.d)+'</p>'+infFiltros(r);
+  h+='<p class="lead">'+esc(r.d)+'</p>'+topeNota()+infFiltros(r);
   h+='<div class="kpis">'+R.kpis.map(([l,v])=>'<div class="kpi"><span class="k">'+esc(l)+'</span><span class="v" style="font-size:'+(String(v).length>12?"17px":"24px")+'">'+esc(String(v))+'</span><span class="s">'+esc(infPer(F))+'</span></div>').join("")+'</div>';
   h+=vizCard(R);
   h+='<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-hist)"></span>'+pl(R.rows.length,"fila","filas")+'</h2><span class="s">'+esc(infFiltrosTxt(F)||"Sin filtros")+'</span></div>'+(R.rows.length?infTable(R,400):'<div class="none">No hay datos para este período y filtros.</div>')+'</section>';
@@ -3819,8 +3825,8 @@ function docsChip(s){if(s.canal==="Preventa"){const cs=cargasDe(s);return cs.len
 function ordPendCard(s){const p=plan(s),sel=UI.selOrd.has(s.id);
   return'<article class="lc sel-able'+chCls(s)+(sel?" sel":"")+(UI.flashSal===s.id?" flash":"")+'"><label class="selbox" title="Seleccionar"><input type="checkbox" data-act="ord-sel" data-id="'+s.id+'"'+(sel?" checked":"")+' aria-label="Seleccionar orden '+nro(s)+'"></label>'
     +'<button class="t" data-act="open-orden" data-id="'+s.id+'">'+chBadge(s)+'<span class="nro">N° '+nro(s)+'</span>'+esc(destT(s)||"Sin destino")+'</button>'
-    +'<div class="a">'+fechaChip(s.fecha)+chip("Sin hoja de ruta","warn")+cargaBtn(s)+(canWrite?'<button class="btn sm pri w" data-act="hr-emit" data-id="'+s.id+'">'+IC.file+'Emitir hoja de ruta</button>':"")
-    +dots([{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar orden"},{a:"dl-orden",id:s.id,i:"dl",t:"Imprimir orden de carga"},"-",{a:"anular",id:s.id,i:"pause",t:"Anular orden",dng:1,w:1},{a:"del-x",v:"salida",id:s.id,i:"trash",t:"Eliminar orden",dng:1,w:1}])+'</div>'
+    +'<div class="a">'+fechaChip(s.fecha)+chip("Sin hoja de ruta","warn")+cargaBtn(s)+(canWrite?'<button class="btn sm pri w" data-act="hr-emit" data-id="'+s.id+'">'+IC.file+'Emitir hoja de ruta</button>':"")+sucWaBtn(s)
+    +dots([{a:"open-orden",id:s.id,i:"edit",t:"Ver orden de carga"},{a:"edit-sal",id:s.id,i:"edit",t:"Editar orden"},{a:"dl-orden",id:s.id,i:"dl",t:"Imprimir orden de carga"}].concat(s.canal==="Sucursales"&&s.choferId?[{a:"wa-cho",id:s.id,i:"chat",t:"Mandar link al chofer",d:"Por WhatsApp · entregas sin mail"}]:[]).concat(["-",{a:"anular",id:s.id,i:"pause",t:"Anular orden",dng:1,w:1},{a:"del-x",v:"salida",id:s.id,i:"trash",t:"Eliminar orden",dng:1,w:1}]))+'</div>'
     +'<div class="m">'+cargaChip(s)+ctrlChip(s)+gasChip(s)+camP(s.camionId)+(s.acopladoId?'<span class="tag ac">+ acoplado '+esc((get("camiones",s.acopladoId)||{}).patente||"")+'</span>':"")+'<span><b>'+chofN(s.choferId)+'</b>'+(s.cobradorId?' · cobra '+chofN(s.cobradorId):"")+(ayuT(s)?' · ayuda '+esc(ayuT(s)):"")+'</span>'+(s.portonId?'<span class="tag">'+esc(portT(s.portonId))+'</span>':"")+'<span>'+esc(rutaT(p))+'</span>'+(p.total?'<span><b>'+(p.exact?"":"≈ ")+fKm(p.total)+'</b></span>':"")+'</div>'+fechasRow(s)+'</article>'}
 VIEWS.ordenes=function(){
   const f=today(),pc0=porCargar(f),sh0=ordSinHoja(),sh=sh0.filter(canalOk);UI.selOrd.forEach(id=>{if(!sh.some(s=>s.id===id))UI.selOrd.delete(id)});
@@ -4361,6 +4367,8 @@ function sucWaHref(choferId,s){const url=sucLink();if(!url)return"";const c=get(
   const pn=String(c.nombre||"").trim().split(/\s+/),nom=pn[1]||pn[0]||"";   // se cargan «Apellido Nombre»
   const txt="Hola"+(nom?" "+nom:"")+" 👋 Tu viaje a sucursales"+(s&&s.nro?" N° "+nro(s):"")+(s&&s.fecha?" del "+fDL(s.fecha):"")+".\nDesde este link marcás la salida, cada llegada, la descarga y la firma del encargado (no hace falta mail):\n"+url+"&c="+encodeURIComponent(choferId)+"\nSi el viaje recién se cargó puede tardar hasta 10 minutos en aparecer.";
   return"https://wa.me/"+tel+"?text="+encodeURIComponent(txt)}
+/* botón visible en la tarjeta de la orden de carga (pedido 16/12: «los botones para compartir el link sean en orden de carga») */
+function sucWaBtn(s){return s&&s.canal==="Sucursales"&&s.choferId?'<button class="btn sm green w" data-act="wa-cho" data-id="'+s.id+'" title="Mandar al chofer el link de entregas por WhatsApp">'+IC.chat+'WhatsApp al chofer</button>':""}
 function sucWaHtml(choferId,s){
   if(!choferId)return'<span class="mu">Elegí el chofer para mandarle el link de entregas por WhatsApp.</span>';
   const u=sucWaHref(choferId,s);if(!u)return'<span class="mu">El link de choferes todavía no está publicado · aparece en hasta 10 minutos.</span>';
@@ -6528,10 +6536,7 @@ function crearDownloads(){return{save:async({filename,data})=>{
   const keys=Object.keys(COLS);
   /* 2026-12-16: cada lista trae como máximo los últimos N registros. Si una llega al tope, se avisa (antes los informes
      de períodos largos podían salir incompletos sin que nadie se enterara). */
-  const TOPE={},avisarTope=()=>{const L=Object.keys(TOPE).filter(k=>TOPE[k]);let b=document.getElementById("aviso-tope");
-    if(!L.length){if(b)b.remove();return}
-    if(!b){b=document.createElement("div");b.id="aviso-tope";b.setAttribute("role","status");b.style.cssText="position:fixed;right:12px;bottom:12px;z-index:900;max-width:min(420px,92vw);padding:10px 14px;border-radius:12px;background:#3a2a05;border:1px solid #f5a524;color:#fff;font:600 13px Figtree,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer";b.title="Tocá para ocultar";b.onclick=()=>b.remove();document.body.appendChild(b)}
-    b.textContent="⚠ Mostrando solo los registros más recientes de: "+L.map(k=>k+" ("+TOPE[k]+")").join(", ")+". Los informes de períodos largos pueden quedar incompletos."};
+  const avisarTope=()=>{const b=document.getElementById("aviso-tope");if(b)b.remove()};
   keys.forEach(k=>{let q=db.collection(COLS[k]);
     const lim=k==="cargas"?300:1000;
     q=["salidas","novedades","progsuc","zonadia","cargas","progzon","guias","recepciones","gasoil","gascompras"].includes(k)?q.orderBy("fecha","desc").limit(lim):q.limit(lim);
