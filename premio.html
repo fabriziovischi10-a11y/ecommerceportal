@@ -788,7 +788,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
       const cc=clone(state.config); let pp=cc.people.find(x=>x.name.toLowerCase()===n.toLowerCase()); if(!pp){ pp={id:uid(),name:n}; cc.people.push(pp); }
       f.extras=[...new Set([...(f.extras||[]),pp.id])];
       const prev=state.config; state.config=cc; rerender();
-      try{ await state.db.doc("config/main").set(clone(cc)); toast(`${n} sumado de refuerzo`); }catch(e){ state.config=prev; f.extras=f.extras.filter(x=>x!==pp.id); rerender(); alert("No se pudo guardar a la persona nueva."); } };
+      try{ await state.db.doc("config/main").update({people:firebase.firestore.FieldValue.arrayUnion(clone(pp))}); toast(`${n} sumado de refuerzo`); }catch(e){ state.config=prev; f.extras=f.extras.filter(x=>x!==pp.id); rerender(); alert("No se pudo guardar a la persona nueva."); } };
     $("#f_xadd")?.addEventListener("click",addX);
     $("#f_xnew")?.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addX(); } });
     v.querySelectorAll("[data-date]").forEach(b=>b.onclick=()=>{ keepNote(); f.date=b.dataset.date; rerender(); });
@@ -869,10 +869,19 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
 
   // ---------- equipos ----------
   const clone=o=>JSON.parse(JSON.stringify(o));
+  // 2026-12-18: config/main se guarda SOLO en los campos que cambiaron (update), así un cambio desde el
+  // celular (ej. sumar un refuerzo) no pisa lo que otro editó al mismo tiempo en objetivos/equipos.
+  const camposCambiados=(base,nuevo)=>{ const o={}; new Set([...Object.keys(base||{}),...Object.keys(nuevo||{})]).forEach(k=>{
+    if(JSON.stringify((base||{})[k])!==JSON.stringify((nuevo||{})[k])) o[k]=(nuevo||{})[k]===undefined?firebase.firestore.FieldValue.delete():clone(nuevo[k]); }); return o; };
+  async function guardarConfig(base,nuevo){
+    const ch=camposCambiados(base,nuevo); if(!Object.keys(ch).length) return;
+    const ref=state.db.doc("config/main");
+    try{ await ref.update(ch); }catch(e){ if(e&&e.code==="not-found") await ref.set(clone(nuevo)); else throw e; }
+  }
   const avatar=(name,col,size)=>`<span class="av" style="background:${col}${size?`;width:${size}px;height:${size}px;font-size:${size*.38}px`:""}">${esc(initials(name))}</span>`;
   async function commitConfig(c,msg){
     const prev=state.config; state.config=c; render();
-    try{ await state.db.doc("config/main").set(clone(c)); if(msg) toast(msg); return true; }
+    try{ await guardarConfig(prev,c); if(msg) toast(msg); return true; }
     catch(e){ state.config=prev; render(); alert(e?.code==="invalid_argument"?"No tenés permiso para cambiar los equipos.":"No se pudo guardar. Revisá la conexión y probá de nuevo."); return false; }
   }
   function viewEquipos(){
@@ -1104,7 +1113,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
       const task=d.tasks[i]; task.teams=task.teams||[];
       if(task.teams.some(x=>x.name.trim().toLowerCase()===name.toLowerCase())) return toast("Ese equipo ya existe");
       task.teams.push({id:uid(),name,members:""});
-      try{ await state.db.doc("config/main").set(JSON.parse(JSON.stringify(d))); state.config=JSON.parse(JSON.stringify(d)); rer(); toast("Equipo agregado"); setTimeout(()=>v.querySelector(`[data-qname="${i}"]`)?.focus(),50); }
+      try{ await guardarConfig(state.config,d); state.config=JSON.parse(JSON.stringify(d)); rer(); toast("Equipo agregado"); setTimeout(()=>v.querySelector(`[data-qname="${i}"]`)?.focus(),50); }
       catch(e){ task.teams.pop(); alert(e?.code==="invalid_argument"?"No tenés permiso para cambiar los equipos.":"No se pudo guardar. Probá de nuevo."); }
     };
     v.querySelectorAll("[data-qadd]").forEach(b=>b.onclick=()=>quickAdd(+b.dataset.qadd));
@@ -1126,7 +1135,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
       if(d.tasks.some(x=>x.metrics.some(m=>!String(m.name).trim()||m.target===""))) return alert("Cada objetivo necesita nombre y meta.");
       if(d.threshold===""||isNaN(+d.threshold)) return alert("Poné el puntaje mínimo para ganar.");
       const b=$("#c_save"); b.disabled=true; b.textContent="Guardando…";
-      try{ await state.db.doc("config/main").set(JSON.parse(JSON.stringify(d))); state.config=JSON.parse(JSON.stringify(d)); render(); toast("Cambios guardados"); }
+      try{ await guardarConfig(state.config,d); state.config=JSON.parse(JSON.stringify(d)); render(); toast("Cambios guardados"); }
       catch(e){ b.disabled=false; b.textContent="Guardar"; alert(e?.code==="invalid_argument"?"No tenés permiso para cambiar los objetivos.":"No se pudo guardar. Probá de nuevo."); }
     });
   }
