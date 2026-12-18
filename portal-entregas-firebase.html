@@ -599,7 +599,7 @@ function kmDeHistorial(historial) {
 
 const GlobalStyle = () => (
   <style>{`
-    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
 
     :root {
       box-sizing: border-box;
@@ -611,7 +611,7 @@ const GlobalStyle = () => (
     html, body { height: 100%; margin: 0; background: #F1F3F8; }
 
     /* Oct. 2026 — colores de Portal Distribuidora (del logo): azul #293B72,
-       rojo #C9082A, amarillo #FED501. --amber queda como dorado oscuro
+       rojo #E3262E, amarillo #FFD100. --amber queda como dorado oscuro
        para textos e íconos ("Pendiente"), que con el amarillo puro no se
        leían; el amarillo de marca va en fondos (--brand-yellow). */
     .de-root {
@@ -624,19 +624,19 @@ const GlobalStyle = () => (
       --amber-soft: #FDF0CC;
       --teal: #1D7A5A;
       --teal-soft: #DDF1E8;
-      --danger: #C9082A;
+      --danger: #E3262E;
       --danger-soft: #FCE4E7;
       --slate: #566079;
       --line: #D4DAE6;
-      --brand-yellow: #FED501;
+      --brand-yellow: #FFD100;
       --shadow-card: 0 1px 2px rgba(20,27,51,.06), 0 8px 22px -14px rgba(20,27,51,.28);
       --ease-out: cubic-bezier(.23,1,.32,1);
-      font-family: 'Inter', sans-serif;
+      font-family: 'Figtree', sans-serif;
       color: var(--ink);
       background: var(--paper);
       min-height: 100%;
     }
-    .de-display { font-family: 'Space Grotesk', sans-serif; }
+    .de-display { font-family: 'Montserrat', sans-serif; }
     .de-mono { font-family: 'JetBrains Mono', monospace; }
 
     .de-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -6020,7 +6020,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
       <button onClick={() => dejarDeCompartirEco(false)} className="de-focus text-xs font-semibold shrink-0 rounded-lg px-2 py-1.5 border" style={{ borderColor: "var(--line)", background: "var(--card)" }}>Terminar reparto</button>
     </div>
   ) : (
-    <button onClick={tomarRepartoEco} disabled={tomandoReparto} className="de-focus w-full mt-3 rounded-2xl px-4 py-3 font-bold text-base" style={{ background: "#FED501", color: "#0B1B3D", border: "2px solid #0B1B3D" }}>
+    <button onClick={tomarRepartoEco} disabled={tomandoReparto} className="de-focus w-full mt-3 rounded-2xl px-4 py-3 font-bold text-base" style={{ background: "#FFD100", color: "#0B1B3D", border: "2px solid #0B1B3D" }}>
       {tomandoReparto ? "Avisando…" : "🚚 Tomar reparto · salgo en camino"}
     </button>
   );
@@ -6443,7 +6443,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
                 ) : (
                   <button onClick={() => tomarPedido(f.id)} disabled={tomando === f.id}
                     className="de-focus w-full mt-3 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
-                    style={{ background: "#0B1B3D", color: "#FED501", opacity: tomando === f.id ? 0.7 : 1 }}>
+                    style={{ background: "#0B1B3D", color: "#FFD100", opacity: tomando === f.id ? 0.7 : 1 }}>
                     {tomando === f.id ? "Tomando…" : "🚚 Tomar pedido · avisar que va en camino"}
                   </button>
                 ))}
