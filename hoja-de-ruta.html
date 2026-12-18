@@ -5957,7 +5957,7 @@ function formProg(){const wk=UI.semana;
     save:async d=>{if(monday(d.fecha)!==wk){ferr("El día tiene que estar dentro de esa semana.");return false}await write("progsuc",null,{semana:wk,fecha:d.fecha,sucursalId:d.sucursalId,estado:"Pendiente"})}})}
 
 /* ================= importaciones Excel ================= */
-function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=res;s.onerror=()=>rej(new Error("xlsx"));document.head.appendChild(s)})}
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="lib/xlsx-0.20.3.full.min.js";s.onload=res;s.onerror=()=>rej(new Error("xlsx"));document.head.appendChild(s)})}
 const toNum=v=>typeof v==="number"?v:Number(String(v||"").replace(/[^\d,.-]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",","."))||0;
 function toISO(v){if(v instanceof Date&&!isNaN(v))return iso(new Date(v.getTime()+12*3600e3));if(typeof v==="number"&&v>20000&&v<80000)return iso(new Date(Date.UTC(1899,11,30)+v*864e5+12*3600e3));const m=String(v||"").match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return y+"-"+pad(m[2])+"-"+pad(m[1])}return""}
 async function readBook(file){await loadXLSX();return XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true})}
