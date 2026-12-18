@@ -355,9 +355,10 @@ function obtenerUbicacion() {
 /* ------------------------------------------------------------------ */
 
 /** Distancia en km entre dos puntos {lat, lng} (fórmula de haversine, en línea recta). */
-/* Hora estimada por parada (2026-12-18). Calibrado con 30 días de LoJack de la camioneta de Ecommerce:
-   ~12,5 km/h medidos en línea recta entre paradas (ya incluye calles y semáforos) y 1,5–4 min por parada. */
-const ETA_KMH = 12.5;
+/* Hora estimada por parada (2026-12-18). Ajustado con 30 días de LoJack de la camioneta de Ecommerce
+   (7.849 casos: desde cada parada, la llegada real a las 8 siguientes): 20,5 km/h en línea recta + 3 min por parada
+   da el menor error (típico 4 min a 3 paradas, 10 min a 8 paradas; 68 % dentro de ±10 min). */
+const ETA_KMH = 20.5;
 const ETA_PARADA_MIN = 3;
 /** origen {lat,lng}; paradas en orden [{id,lat,lng}] → { id: ms de llegada }. Sin origen no estima. */
 function calcularEtas(origen, paradas, ahoraMs) {
