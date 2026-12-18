@@ -355,6 +355,26 @@ function obtenerUbicacion() {
 /* ------------------------------------------------------------------ */
 
 /** Distancia en km entre dos puntos {lat, lng} (fórmula de haversine, en línea recta). */
+/* Hora estimada por parada (2026-12-18). Calibrado con 30 días de LoJack de la camioneta de Ecommerce:
+   ~12,5 km/h medidos en línea recta entre paradas (ya incluye calles y semáforos) y 1,5–4 min por parada. */
+const ETA_KMH = 12.5;
+const ETA_PARADA_MIN = 3;
+/** origen {lat,lng}; paradas en orden [{id,lat,lng}] → { id: ms de llegada }. Sin origen no estima. */
+function calcularEtas(origen, paradas, ahoraMs) {
+  const out = {};
+  if (!origen || origen.lat == null) return out;
+  let t = ahoraMs, p = origen;
+  for (const c of paradas) {
+    if (c.lat == null || c.lng == null) continue;
+    t += (distanciaKm(p, c) / ETA_KMH) * 3600000;
+    out[c.id] = t;
+    t += ETA_PARADA_MIN * 60000;
+    p = c;
+  }
+  return out;
+}
+
+
 function distanciaKm(a, b) {
   const R = 6371;
   const rad = (g) => (g * Math.PI) / 180;
@@ -5847,6 +5867,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     setTomando(null);
   };
   const vivoRef = useRef(null);
+  const [miPos, setMiPos] = useState(null);
   vivoRef.current = vivoEco;
 
   const chofer = choferes.find((c) => c.id === choferId);
@@ -5876,6 +5897,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     const transmitirUbicacion = async () => {
       const ubic = await obtenerUbicacion();
       if (cancelado || !ubic || !ubic.lat) return;
+      setMiPos({ lat: ubic.lat, lng: ubic.lng, at: Date.now() });
       if (vivoPosRef.current) vivoPosRef.current(ubic);
       try {
         const ref = db.doc(`ubicaciones/${choferId}`);
@@ -5937,7 +5959,17 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     const enCamino = facturas.filter((x) => x.estado === "pendiente" && (x.tomadoAt || (zonaEnCamino && x.zonaId === zonaId)));
     if (!enCamino.length) return;
     ultVivoPos.current = Date.now();
-    enCamino.forEach((x) => { vivoFactura(x.id, pos); });
+    const { etas, clienteDeFactura } = etasDesde(pos);
+    enCamino.forEach((x) => { const ms = etas[clienteDeFactura[x.id]]; vivoFactura(x.id, { ...pos, eta: ms ? new Date(ms).toISOString() : null }); });
+  }
+  // paradas con algo pendiente, en el orden de la ruta, y la hora estimada de cada una desde «pos»
+  function etasDesde(pos) {
+    const paradas = clientes.filter((c) => c.zonaId === zonaId)
+      .filter((c) => facturasDeCliente(c).some((f) => f.estado === "pendiente"))
+      .sort((a, b) => (a.orden ?? 9999) - (b.orden ?? 9999));
+    const clienteDeFactura = {};
+    paradas.forEach((c) => facturasDeCliente(c).forEach((f) => { clienteDeFactura[f.id] = c.id; }));
+    return { etas: calcularEtas(pos, paradas, Date.now()), clienteDeFactura };
   }
   const vivoPosRef = useRef(null);
   vivoPosRef.current = vivoPos;
@@ -6236,6 +6268,8 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     const filtrados = busqueda.trim()
       ? clientesZona.filter((c) => c.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()))
       : clientesZona;
+    const posFresca = miPos && Date.now() - miPos.at < 15 * 60000 ? miPos : null;
+    const etasLista = posFresca ? etasDesde(posFresca).etas : {};
 
     return (
       <div className="max-w-md mx-auto px-4 pb-16">
@@ -6271,6 +6305,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
                       <p className="font-semibold text-sm truncate">{c.nombre}</p>
                       {c.domicilio && <p className="text-xs truncate mt-0.5" style={{ color: "var(--ink)" }}>{c.domicilio}</p>}
                       {c.localidad && <p className="text-xs mt-0.5" style={{ color: "var(--slate)" }}>{c.localidad}</p>}
+                      {pend > 0 && etasLista[c.id] && <p className="text-xs font-semibold mt-1" style={{ color: "var(--teal)" }}>🕒 Llegás aprox. {horaCorta(etasLista[c.id])}</p>}
                     </div>
                     {fc.length > 0 ? (
                       <span
