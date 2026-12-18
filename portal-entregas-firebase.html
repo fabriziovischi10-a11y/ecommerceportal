@@ -1160,12 +1160,16 @@ function useDbShardedByZona(db, collectionPath) {
           if (typeof db.runTransaction !== "function" || i === intentos - 1) { await col.doc(zid).set(cuerpo); return true; }
           // 2026-12-18: se aplica SOLO lo que cambió este equipo sobre la versión que está en la base,
           // así no se pisa lo que otro (celular del chofer / PC) guardó al mismo tiempo.
+          let mezclada = null;
           await db.runTransaction(async (tx) => {
             const ref = col.doc(zid);
             const sn = await tx.get(ref);
             const enBase = (sn.exists && (sn.data() || {}).list) || [];
-            tx.set(ref, { zonaId: zid, list: mezclarLista(porZona[zid] || [], cuerpo.list, enBase) });
+            mezclada = mezclarLista(porZona[zid] || [], cuerpo.list, enBase);
+            tx.set(ref, { zonaId: zid, list: mezclada });
           });
+          // la transacción no actualiza la pantalla al instante (espera al servidor): se muestra ya lo guardado
+          if (mezclada) setPorZona((prev) => ({ ...prev, [zid]: mezclada }));
           return true;
         } catch (e) {
           console.error("Error guardando en Firestore (sharded):", e);
