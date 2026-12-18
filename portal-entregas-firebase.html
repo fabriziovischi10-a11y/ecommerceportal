@@ -1070,6 +1070,28 @@ function useDbListDoc(db, path) {
 
 /** Una colección con un documento por zona, cada uno con { zonaId, list: [...] } —
  *  se aplana a un solo array plano (clientes o facturas), igual que antes. */
+/** Mezcla de listas por id (2026-12-18).
+ *  base: lo que este equipo tenía; nueva: lo que quiere guardar; enBase: lo que hay ahora en la base.
+ *  - lo que este equipo cambió o agregó → va su versión
+ *  - lo que no tocó → va la versión de la base (si otro lo borró, no se resucita)
+ *  - lo que agregó otro mientras tanto → se conserva al final
+ *  - lo que este equipo borró → no va */
+function mezclarLista(base, nueva, enBase) {
+  const txt = (x) => JSON.stringify(x);
+  const baseId = new Map(base.filter((x) => x && x.id != null).map((x) => [x.id, txt(x)]));
+  const servId = new Map(enBase.filter((x) => x && x.id != null).map((x) => [x.id, x]));
+  const nuevaIds = new Set(nueva.filter((x) => x && x.id != null).map((x) => x.id));
+  const out = [];
+  nueva.forEach((x) => {
+    if (!x || x.id == null) { out.push(x); return; }
+    const sinTocar = baseId.has(x.id) && baseId.get(x.id) === txt(x);
+    if (!sinTocar) out.push(x);
+    else if (servId.has(x.id)) out.push(servId.get(x.id));
+  });
+  enBase.forEach((x) => { if (x && x.id != null && !baseId.has(x.id) && !nuevaIds.has(x.id)) out.push(x); });
+  return out;
+}
+
 function useDbShardedByZona(db, collectionPath) {
   const [porZona, setPorZona] = useState({});
   const [loading, setLoading] = useState(true);
@@ -1114,7 +1136,16 @@ function useDbShardedByZona(db, collectionPath) {
       const cuerpoTexto = JSON.stringify(cuerpo);
       for (let i = 0; i < intentos; i++) {
         try {
-          await col.doc(zid).set(cuerpo);
+          // último intento (o sin transacciones): guardado simple como antes, que además espera la señal si no hay
+          if (typeof db.runTransaction !== "function" || i === intentos - 1) { await col.doc(zid).set(cuerpo); return true; }
+          // 2026-12-18: se aplica SOLO lo que cambió este equipo sobre la versión que está en la base,
+          // así no se pisa lo que otro (celular del chofer / PC) guardó al mismo tiempo.
+          await db.runTransaction(async (tx) => {
+            const ref = col.doc(zid);
+            const sn = await tx.get(ref);
+            const enBase = (sn.exists && (sn.data() || {}).list) || [];
+            tx.set(ref, { zonaId: zid, list: mezclarLista(porZona[zid] || [], cuerpo.list, enBase) });
+          });
           return true;
         } catch (e) {
           console.error("Error guardando en Firestore (sharded):", e);
