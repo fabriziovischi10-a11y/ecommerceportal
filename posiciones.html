@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/intro-portal.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3D">
+<title>Posiciones · Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="posiciones" data-conecta="logistica"></script>
+<!--
+  Posiciones de los depósitos (2026-12-22), pensada para el CELULAR: se recorre el depósito y en cada pasillo se suman o quitan
+  posiciones y niveles. Depósitos: Dep. 3 (pasillos K–AG) y galpón nuevo (caras AX–BQ).
+  Punto de partida (base.json, embebido): Dep. 3 = listado del WMS (ubicaciones.txt); galpón = plano (reposicion/galpon-nuevo.json).
+  Datos (RTDB portal-logistica; la lee y escribe cualquier usuario habilitado de la Torre):
+  - posiciones_dep/pas/<pasillo>/p<NN>  "3456" = niveles que tiene la posición NN · "" = posición quitada (cada posición se guarda sola: dos
+                                        personas trabajando a la vez no se pisan)
+  - posiciones_dep/pas/<pasillo>/_      true = pasillo agregado a mano (todavía sin posiciones)
+  - posiciones_dep/movs/<push>          {at, l, p, antes, despues, por, mail}
+  Códigos como en el WMS: D15 + pasillo + posición (2 dígitos) + N + nivel (D15K05N3). La app NO toca Omarion: el Excel dice qué crear y qué dar de baja.
+-->
+<style>
+:root{--fondo:#0B1B3D;--panel:#13264F;--panel2:#0A1733;--borde:#25407A;--texto:#EAF0FF;--suave:#9FB1D9;--rojo:#E3262E;--rojo-t:#FF8A8F;--ok:#22C55E;--ok-t:#4ADE80;--aviso:#F59E0B;--amar:#FFD100}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--borde);position:sticky;top:0;background:var(--fondo);z-index:10}
+header .tit{flex:1;display:grid;line-height:1.15;min-width:0}
+header h1{font:800 19px Montserrat,sans-serif;margin:0}
+header h1 b{color:var(--amar)}
+header .dato{color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:44px;height:44px;border-radius:12px;border:1px solid var(--borde);background:var(--panel);display:grid;place-items:center;font-size:20px;flex:none}
+main{padding:14px;max-width:760px;margin:0 auto}
+.msg{display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;font-weight:600;font-size:14px}
+.msg.info{display:block;background:var(--panel2);border:1px solid var(--borde)}
+.msg.error{display:block;background:color-mix(in srgb,var(--rojo) 16%,var(--panel2));border:1px solid color-mix(in srgb,var(--rojo) 55%,transparent);color:#ffd5d8}
+.msg.ok{display:block;background:color-mix(in srgb,var(--ok) 14%,var(--panel2));border:1px solid color-mix(in srgb,var(--ok) 50%,transparent)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:16px;background:var(--panel2);border:1px solid var(--borde);margin-bottom:14px}
+.seg button{min-height:46px;border:0;border-radius:12px;background:transparent;color:var(--suave);font-weight:800;font-size:15px}
+.seg button.on{background:var(--amar);color:var(--fondo)}
+.tot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.tot div{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:10px 8px;text-align:center}
+.tot b{display:block;font:800 24px Montserrat,sans-serif;color:var(--amar);line-height:1.1}
+.tot span{font-size:12px;color:var(--suave)}
+.tot .mas b{color:var(--ok-t)} .tot .menos b{color:var(--rojo-t)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.pas{position:relative;border:1px solid var(--borde);background:var(--panel);border-radius:16px;padding:12px 8px 10px;text-align:center;min-height:92px}
+.pas b{display:block;font:900 28px Montserrat,sans-serif;line-height:1.1}
+.pas span{display:block;font-size:12px;color:var(--suave)}
+.pas i{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--aviso)}
+.pas.nuevo{border-style:dashed}
+.pas.add{border-style:dashed;color:var(--amar);font-weight:800;display:grid;place-items:center}
+h2{font:800 16px Montserrat,sans-serif;margin:18px 0 10px}
+.fila{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 10px;background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:10px;margin-bottom:8px}
+.fila.nueva{border-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+.fila.quitada{opacity:.6;border-style:dashed}
+.fila .n{display:flex;align-items:baseline;gap:8px}
+.fila .n b{font:900 24px Montserrat,sans-serif;line-height:1}
+.fila .n span{font-size:12px;color:var(--suave)}
+.niv{grid-column:1/-1;display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.niv button{min-width:0;height:46px;border-radius:11px;border:1px solid var(--borde);background:var(--panel2);color:var(--suave);font:800 14px "JetBrains Mono",monospace}
+.niv button.on{background:var(--amar);border-color:var(--amar);color:var(--fondo)}
+.niv button.mas{outline:2px solid var(--ok);outline-offset:1px}
+.niv button.menos{outline:2px dashed var(--rojo-t);outline-offset:1px}
+.fila .x{grid-row:1;grid-column:2;width:44px;height:40px;border-radius:12px;border:1px solid var(--borde);background:transparent;font-size:18px}
+.fila .volver{grid-column:1/-1;min-height:44px;border-radius:12px;border:1px dashed var(--borde);background:transparent;color:var(--suave);font-weight:700}
+.badge{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:800;vertical-align:middle}
+.badge.v{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok-t)}
+.badge.r{background:color-mix(in srgb,var(--rojo) 20%,transparent);color:var(--rojo-t)}
+.barra{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:#081430;border-top:1px solid var(--borde);display:grid;gap:8px}
+.barra .dos{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.btn{min-height:54px;border-radius:14px;border:1px solid var(--borde);background:var(--panel);font-weight:800;font-size:16px;padding:0 14px}
+.btn.pri{background:var(--amar);border-color:var(--amar);color:var(--fondo)}
+.btn.peligro{color:var(--rojo-t)}
+.btn[disabled]{opacity:.5}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tabs button{min-height:46px;border:0;border-radius:12px;background:transparent;color:var(--suave);font-weight:800}
+.tabs button.on{background:var(--panel);color:var(--amar)}
+.card{background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:14px;margin-bottom:12px}
+.card p{margin:4px 0;color:var(--suave);font-size:14px}
+.codigos{font:600 13px/1.7 "JetBrains Mono",monospace;color:var(--texto);word-break:break-word}
+.mov{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--borde);font-size:14px}
+.mov:last-child{border-bottom:0}
+.mov time{color:var(--suave);font-size:12px;flex:none;width:74px}
+.velo{position:fixed;inset:0;background:rgba(5,12,30,.7);z-index:40;display:none;align-items:flex-end;justify-content:center}
+.velo.ver{display:flex}
+body.con-hoja #btn-escritorio{display:none!important}
+.hoja{background:var(--panel);border-top-left-radius:22px;border-top-right-radius:22px;width:100%;max-width:760px;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:85vh;overflow:auto}
+.hoja h3{font:800 18px Montserrat,sans-serif;margin:0 0 6px}
+.hoja p{color:var(--suave);margin:0 0 12px}
+.letras{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-bottom:12px}
+.letras button{min-height:54px;border-radius:12px;border:1px solid var(--borde);background:var(--panel2);font:900 20px Montserrat,sans-serif}
+.cerrar{width:100%;margin-top:6px}
+@media (prefers-reduced-motion:no-preference){.niv button,.btn,.pas{transition:transform .12s}.niv button:active,.btn:active,.pas:active{transform:scale(.96)}}
+</style>
+</head>
+<body>
+<header>
+  <button class="ic" id="atras" aria-label="Volver" hidden>←</button>
+  <div class="tit"><h1>Posi<b>ciones</b></h1><span class="dato" id="dato">Cargando…</span></div>
+  <button class="ic" id="recargar" aria-label="Actualizar">↻</button>
+</header>
+<main id="main"><div class="msg" id="msg"></div><div id="vista"></div></main>
+<div class="barra" id="barra"></div>
+<div class="velo" id="velo"><div class="hoja" id="hoja"></div></div>
+<script id="base-dep" type="application/json">{"K":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","L":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","M":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","N":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","O":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","P":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","T":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","U":"9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","V":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","W":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","X":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Y":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Z":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AA":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AB":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AC":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","AD":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AE":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AF":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","AG":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456","AX":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456","AY":"1:123456,2:123456,3:456,4:456,5:123456,6:123456,7:123456,8:123456","AZ":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456","BA":"1:123456,2:123456,3:456,4:456,5:123456,6:123456,7:123456,8:123456","BB":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456","BC":"1:123456,2:123456,3:123456,4:456,5:456,6:123456,7:123456,8:123456,9:123456","BD":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456","BE":"1:123456,2:123456,3:123456,4:456,5:456,6:123456,7:123456,8:123456,9:123456","BF":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BG":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BH":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BI":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BJ":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BK":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BL":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456,11:123456","BM":"1:123456,2:123456,3:123456,4:123456,5:123456,6:456,7:456,8:123456,9:123456,10:123456,11:123456","BN":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456,11:123456,12:123456","BO":"1:123456,2:123456,3:123456,4:123456,5:123456,6:123456,7:456,8:456,9:123456,10:123456,11:123456,12:123456","BP":"1:12345,2:12345,3:12345,4:12345,5:12345,6:12345,7:12345,8:12345","BQ":"1:2345,2:2345,3:12345,4:12345,5:12345,6:12345,7:12345,8:12345,9:12345,10:12345,11:12345,12:12345,13:12345,14:12345,15:12345,16:12345,17:12345,18:12345,19:12345,20:12345,21:12345,22:12345,23:12345,24:12345,25:12345,26:12345,27:2345,28:2345,29:12345,30:12345,31:12345,32:12345,33:12345,34:12345,35:12345,36:12345,37:12345,38:12345,39:12345,40:12345,41:12345,42:12345,43:2345,44:2345,45:12345,46:12345,47:12345,48:12345,49:12345,50:12345,51:12345,52:12345"}</script>
+<script>
+"use strict";
+const RTDB = "https://portal-logistica-2c88c-default-rtdb.firebaseio.com/";
+const PRUEBA = /(prueba)\.html$/.test(location.pathname);   // prueba.html: sin login, lo guardado queda en este navegador
+if (!PRUEBA && !window.PortalAcceso) {
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.innerHTML = '<div style="max-width:420px;margin:18vh auto;padding:24px;text-align:center;font:600 17px Figtree,system-ui,sans-serif;color:#fff">'
+      + '<div style="font-size:42px">📶</div><h2 style="margin:10px 0">No se pudo cargar el ingreso</h2>'
+      + '<p style="opacity:.85;font-weight:500">Revisá la señal y volvé a intentar.</p>'
+      + '<button onclick="location.reload()" style="margin-top:14px;min-height:52px;padding:0 26px;border:0;border-radius:14px;background:#ffd100;color:#0b1b3d;font:800 17px Figtree,system-ui,sans-serif">Reintentar</button></div>';
+  });
+  throw new Error("acceso-portal.js no cargó");
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const z2 = x => String(x).padStart(2, "0");
+const num = n => Number(n || 0).toLocaleString("es-AR");
+const RAMA = "posiciones_dep";
+const RECARGA_MS = 15000;      // vuelve a leer lo que cargaron otros cada 15 s (con la app a la vista)
+const MAX_POS = 99;            // el código del WMS usa 2 dígitos para la posición
+const NIVELES = [1, 2, 3, 4, 5, 6, 7];
+const DEPS = { "3": { nom: "Dep. 3", desde: 11, hasta: 33, wms: true, niv: "3456" }, G: { nom: "Galpón nuevo", desde: 50, hasta: 69, wms: false, niv: "123456" } };
+const nroPasillo = l => l.length === 1 ? l.charCodeAt(0) - 64 : (l.charCodeAt(0) - 64) * 26 + l.charCodeAt(1) - 64;
+const letraDe = n => n <= 26 ? String.fromCharCode(64 + n) : String.fromCharCode(64 + Math.floor((n - 1) / 26)) + String.fromCharCode(65 + (n - 1) % 26);
+const depDe = l => { const n = nroPasillo(l); return n >= 11 && n <= 33 ? "3" : n >= 50 && n <= 69 ? "G" : ""; };
+const codigo = (l, p, n) => "D15" + l + z2(p) + "N" + n;
+const ordenNiv = s => [...new Set(String(s || "").replace(/\D/g, ""))].sort().join("");
+
+/* Punto de partida: {pasillo: {pos: "niveles"}} */
+const BASE = (() => { const c = JSON.parse($("base-dep").textContent), m = {};
+  Object.keys(c).forEach(l => { m[l] = {}; c[l].split(",").forEach(t => { const [p, n] = t.split(":"); m[l][+p] = n; }); }); return m; })();
+
+/* ---------- Lectura y escritura (REST; acceso-portal.js agrega el token del usuario) ---------- */
+const LSP = "pos-prueba:";
+async function leer(ruta) {
+  if (PRUEBA) return JSON.parse(localStorage.getItem(LSP + ruta) || "null");
+  const r = await fetch(RTDB + ruta + ".json");
+  if (r.status === 401 || r.status === 403) throw new Error("Tu usuario no tiene permiso para estos datos. Pedile acceso al administrador de la Torre.");
+  if (!r.ok) throw new Error("No se pudo leer (" + r.status + "). Revisá la señal.");
+  return r.json();
+}
+async function escribir(ruta, metodo, datos) {
+  if (PRUEBA) {   // en prueba: se guarda en este navegador, con la misma forma que en la base
+    const partes = ruta.split("/"), rama = partes.slice(0, 2).join("/"), resto = partes.slice(2);
+    const o = JSON.parse(localStorage.getItem(LSP + rama) || "null") || {};
+    const val = JSON.parse(JSON.stringify(datos).replace(/\{"\.sv":"timestamp"\}/g, String(Date.now())));
+    if (metodo === "POST") o["-p" + Date.now() + Math.random().toString(36).slice(2, 6)] = val;
+    else { let d = o; resto.slice(0, -1).forEach(k => d = d[k] = d[k] || {}); d[resto[resto.length - 1]] = val; }
+    localStorage.setItem(LSP + rama, JSON.stringify(o)); return {};
+  }
+  const r = await fetch(RTDB + ruta + ".json", { method: metodo, body: JSON.stringify(datos) });
+  if (!r.ok) throw new Error("No se pudo guardar (" + r.status + "). Revisá la señal y probá de nuevo.");
+  return r.json();
+}
+const TS = { ".sv": "timestamp" };
+
+/* ---------- Estado ---------- */
+const ST = { dep: localStorage.getItem("pos-dep") === "G" ? "G" : "3", vista: "pasillos", pas: null, cambios: {}, movs: {}, yo: PRUEBA ? "Prueba" : "", mail: "", guardando: {} };
+const aviso = (t, tipo) => { const m = $("msg"); m.className = "msg " + (t ? tipo || "info" : ""); m.textContent = t || ""; };
+
+/* posiciones vigentes de un pasillo = punto de partida + cambios guardados */
+function vigentes(l) {
+  const m = {}, b = BASE[l] || {}, c = ST.cambios[l] || {};
+  Object.keys(b).forEach(p => m[p] = b[p]);
+  Object.keys(c).forEach(k => { if (!/^p\d+$/.test(k)) return; const p = +k.slice(1); if (c[k]) m[p] = ordenNiv(c[k]); else delete m[p]; });
+  return m;
+}
+const pasillosDe = dep => { const D = DEPS[dep], s = new Set();
+  Object.keys(BASE).concat(Object.keys(ST.cambios)).forEach(l => { const n = nroPasillo(l); if (n >= D.desde && n <= D.hasta) s.add(l); });
+  return [...s].sort((a, b) => nroPasillo(a) - nroPasillo(b)); };
+const cuenta = l => { const v = vigentes(l), ps = Object.keys(v); return { pos: ps.length, ubic: ps.reduce((t, p) => t + v[p].length, 0) }; };
+function codigosDe(l, origen) {   // origen: "base" (punto de partida) u "hoy"
+  const v = origen === "base" ? (BASE[l] || {}) : vigentes(l), out = [];
+  Object.keys(v).map(Number).sort((a, b) => a - b).forEach(p => [...v[p]].forEach(n => out.push(codigo(l, p, n))));
+  return out;
+}
+function diferencias(dep) {   // contra el WMS: en el Dep. 3 el punto de partida ES el WMS; el galpón todavía no existe en el WMS
+  const crear = [], baja = [];
+  pasillosDe(dep).forEach(l => {
+    const hoy = new Set(codigosDe(l, "hoy")), wms = new Set(DEPS[dep].wms ? codigosDe(l, "base") : []);
+    hoy.forEach(c => { if (!wms.has(c)) crear.push(c); }); wms.forEach(c => { if (!hoy.has(c)) baja.push(c); });
+  });
+  return { crear, baja };
+}
+function cambiosPasillo(l) {   // contra el punto de partida
+  const a = new Set(codigosDe(l, "base")), b = new Set(codigosDe(l, "hoy")); let mas = 0, menos = 0;
+  b.forEach(c => { if (!a.has(c)) mas++; }); a.forEach(c => { if (!b.has(c)) menos++; }); return { mas, menos };
+}
+
+/* ---------- Carga ---------- */
+async function cargar(silencioso) {
+  try {
+    const [pas, movs] = await Promise.all([leer(RAMA + "/pas"), leer(RAMA + "/movs")]);
+    ST.cambios = pas || {}; ST.movs = movs || {};
+    if (!silencioso) aviso("");
+    pintar();
+  } catch (e) { if (!silencioso) aviso(e.message, "error"); }
+}
+
+/* ---------- Guardar una posición (cada posición sola: no pisa lo que carga otro en el mismo pasillo) ---------- */
+async function guardarPos(l, p, nuevo) {
+  const k = "p" + z2(p), clave = l + k;
+  if (ST.guardando[clave]) return;
+  const antes = vigentes(l)[p] || "", despues = ordenNiv(nuevo);
+  if (antes === despues) return;
+  const previo = ST.cambios[l] && ST.cambios[l][k];
+  ST.cambios[l] = Object.assign({}, ST.cambios[l], { [k]: despues });   // se ve al instante
+  ST.guardando[clave] = true; pintar();
+  try {
+    await escribir(RAMA + "/pas/" + l + "/" + k, "PUT", despues);
+    aviso("");
+    const mov = { at: TS, l, p, antes, despues, por: ST.yo, mail: ST.mail };
+    escribir(RAMA + "/movs", "POST", mov)
+      .then(r => { ST.movs = Object.assign({}, ST.movs, { [(r && r.name) || "-l" + Date.now()]: Object.assign({}, mov, { at: Date.now() }) }); })
+      .catch(() => aviso("La posición se guardó, pero no el registro del cambio.", "info"));
+  } catch (e) {
+    const c = Object.assign({}, ST.cambios[l]); if (previo === undefined) delete c[k]; else c[k] = previo; ST.cambios[l] = c;
+    aviso(e.message, "error");
+  } finally { delete ST.guardando[clave]; pintar(); }
+}
+function tocarNivel(l, p, n) {
+  const v = vigentes(l)[p] || "", nuevo = v.includes(n) ? v.replace(String(n), "") : v + n;
+  if (!nuevo && !confirm("Es el último nivel: la posición " + p + " se va a quitar. ¿Seguir?")) return;
+  guardarPos(l, p, nuevo);
+}
+function agregarPos(l) {
+  const v = vigentes(l), ps = Object.keys(v).map(Number), ult = ps.length ? Math.max(...ps) : 0;
+  const p = ult + 1;
+  if (p > MAX_POS) return aviso("Un pasillo puede tener hasta " + MAX_POS + " posiciones.", "error");
+  guardarPos(l, p, ult ? v[ult] : DEPS[depDe(l)].niv);   // copia los niveles de la última
+  setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 80);
+}
+function quitarPos(l, p) {
+  if (!confirm("¿Quitar la posición " + p + " del pasillo " + l + "? (" + (vigentes(l)[p] || "").length + " niveles)")) return;
+  guardarPos(l, p, "");
+}
+function quitarUltima(l) { const ps = Object.keys(vigentes(l)).map(Number); if (ps.length) quitarPos(l, Math.max(...ps)); }
+
+/* ---------- Pantallas ---------- */
+function pintar() {
+  $("atras").hidden = ST.vista !== "pasillo";
+  if (ST.vista === "pasillo") return pintarPasillo();
+  const D = DEPS[ST.dep], ls = pasillosDe(ST.dep), tot = ls.reduce((t, l) => { const c = cuenta(l); t.pos += c.pos; t.ubic += c.ubic; return t; }, { pos: 0, ubic: 0 });
+  const dif = diferencias(ST.dep);
+  $("dato").textContent = D.nom + " · " + num(tot.pos) + " posiciones · " + num(tot.ubic) + " ubicaciones";
+  let h = '<div class="seg">' + Object.keys(DEPS).map(d => '<button data-dep="' + d + '" class="' + (d === ST.dep ? "on" : "") + '">' + DEPS[d].nom + '</button>').join("") + '</div>';
+  if (ST.vista === "resumen") { $("vista").innerHTML = h + resumenHTML(ls, tot, dif); return pintarBarra(); }
+  const cambio = D.wms ? (dif.crear.length || dif.baja.length ? '<b><span style="color:var(--ok-t)">+' + num(dif.crear.length) + '</span> <span style="color:var(--rojo-t)">−' + num(dif.baja.length) + '</span></b>' : "<b>0</b>") : '<b style="color:var(--ok-t)">' + num(dif.crear.length) + '</b>';
+  h += '<div class="tot"><div><b>' + num(tot.pos) + '</b><span>posiciones</span></div><div><b>' + num(tot.ubic) + '</b><span>ubicaciones (niveles)</span></div>'
+    + '<div>' + cambio + '<span>' + (D.wms ? "cambios vs. WMS" : "a crear en el WMS") + '</span></div></div>';
+  h += '<div class="grid">' + ls.map(l => { const c = cuenta(l), d = cambiosPasillo(l);
+    return '<button class="pas' + (BASE[l] ? "" : " nuevo") + '" data-pas="' + l + '">' + (d.mas || d.menos ? '<i title="con cambios"></i>' : "") + '<b>' + l + '</b><span>' + c.pos + ' pos · ' + c.ubic + ' ubic.</span></button>'; }).join("")
+    + '<button class="pas add" data-act="nuevo-pas">＋ Pasillo</button></div>';
+  $("vista").innerHTML = h; pintarBarra();
+}
+function pintarPasillo() {
+  const l = ST.pas, v = vigentes(l), b = BASE[l] || {}, c = cuenta(l), d = cambiosPasillo(l), wms = DEPS[depDe(l)].wms;
+  $("dato").textContent = DEPS[depDe(l)].nom + " · pasillo " + l;
+  const todas = [...new Set(Object.keys(v).concat(Object.keys(b)).map(Number))].sort((x, y) => x - y);
+  let h = '<div class="tot"><div><b>' + l + '</b><span>pasillo</span></div><div><b>' + c.pos + '</b><span>posiciones</span></div><div><b>' + c.ubic + '</b><span>ubicaciones'
+    + (d.mas || d.menos ? '<br><span style="color:var(--ok-t)">+' + d.mas + '</span> <span style="color:var(--rojo-t)">−' + d.menos + '</span>' : "") + '</span></div></div>';
+  if (!todas.length) h += '<div class="card"><p>Este pasillo todavía no tiene posiciones. Tocá <b>＋ Agregar posición</b> abajo.</p></div>';
+  h += todas.map(p => {
+    const niv = v[p], orig = b[p] || "", guard = ST.guardando[l + "p" + z2(p)];
+    if (!niv) return '<div class="fila quitada"><div class="n"><b>' + p + '</b><span>quitada</span></div><button class="volver" data-act="volver" data-p="' + p + '"' + (guard ? " disabled" : "") + '>Volver a poner' + (orig ? " (" + orig.length + " niveles)" : "") + '</button></div>';
+    return '<div class="fila' + (orig ? "" : " nueva") + '"><div class="n"><b>' + p + '</b><span>' + niv.length + (niv.length === 1 ? " nivel" : " niveles") + (orig ? "" : " · nueva") + '</span></div><div class="niv">'
+      + NIVELES.map(n => { const on = niv.includes(n), o = orig.includes(n); return '<button data-act="niv" data-p="' + p + '" data-n="' + n + '" class="' + (on ? "on" : "") + (on && orig && !o ? " mas" : "") + (!on && o ? " menos" : "") + '" aria-pressed="' + on + '" aria-label="Nivel ' + n + '"' + (guard ? " disabled" : "") + '>N' + n + '</button>'; }).join("")
+      + '</div><button class="x" data-act="quitar" data-p="' + p + '" aria-label="Quitar posición ' + p + '"' + (guard ? " disabled" : "") + '>🗑</button></div>';
+  }).join("");
+  h += '<p style="color:var(--suave);font-size:13px;margin:14px 4px">Tocá un nivel para ponerlo o sacarlo (amarillo = existe). Borde verde = agregado, rayado rojo = sacado, comparado con ' + (wms ? "lo que hay hoy en el WMS" : "el plano") + '. Todo se guarda solo.</p>';
+  $("vista").innerHTML = h; pintarBarra();
+}
+function resumenHTML(ls, tot, dif) {
+  const D = DEPS[ST.dep], movs = Object.values(ST.movs).filter(m => m && depDe(String(m.l || "")) === ST.dep).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
+  const lista = (arr, color) => arr.length ? '<div class="codigos" style="color:' + color + '">' + arr.slice(0, 150).map(c => c.replace(/^D15/, "")).join(" · ") + (arr.length > 150 ? " · … (todas en el Excel)" : "") + '</div>' : '<p>Ninguna.</p>';
+  return '<div class="card"><h3 style="margin:0 0 4px;font:800 17px Montserrat,sans-serif">' + D.nom + '</h3><p>' + ls.length + ' pasillos · ' + num(tot.pos) + ' posiciones · ' + num(tot.ubic) + ' ubicaciones</p>'
+    + '<button class="btn pri" style="width:100%;margin-top:10px" data-act="excel">⬇ Descargar Excel para Omarion</button></div>'
+    + '<div class="card"><h2 style="margin-top:0">Para crear en Omarion <span class="badge v">' + num(dif.crear.length) + '</span></h2>' + lista(dif.crear, "var(--ok-t)") + '</div>'
+    + (D.wms ? '<div class="card"><h2 style="margin-top:0">Para dar de baja en Omarion <span class="badge r">' + num(dif.baja.length) + '</span></h2>' + lista(dif.baja, "var(--rojo-t)") + '</div>' : "")
+    + '<div class="card"><h2 style="margin-top:0">Últimos cambios</h2>' + (movs.length ? movs.map(m => '<div class="mov"><time>' + hora(m.at) + '</time><span><b>' + esc(m.l) + ' ' + esc(m.p) + '</b> · ' + esc(movTxt(m)) + ' <span style="color:var(--suave)">· ' + esc(m.por || "") + '</span></span></div>').join("") : '<p>Todavía no hay cambios.</p>') + '</div>';
+}
+const hora = ms => { if (!ms) return ""; const d = new Date(ms); return z2(d.getDate()) + "/" + z2(d.getMonth() + 1) + " " + z2(d.getHours()) + ":" + z2(d.getMinutes()); };
+function movTxt(m) {
+  const a = String(m.antes || ""), b = String(m.despues || "");
+  if (!a) return "posición nueva (N" + [...b].join(", N") + ")";
+  if (!b) return "posición quitada";
+  const mas = [...b].filter(n => !a.includes(n)), menos = [...a].filter(n => !b.includes(n));
+  return (mas.length ? "+N" + mas.join(", +N") : "") + (mas.length && menos.length ? " · " : "") + (menos.length ? "−N" + menos.join(", −N") : "");
+}
+function pintarBarra() {
+  if (ST.vista === "pasillo") {
+    const hay = Object.keys(vigentes(ST.pas)).length;
+    $("barra").innerHTML = '<div class="dos"><button class="btn peligro" data-act="quitar-ult"' + (hay ? "" : " disabled") + '>− Quitar última</button><button class="btn pri" data-act="agregar">＋ Agregar posición</button></div>';
+  } else $("barra").innerHTML = '<div class="tabs"><button data-vista="pasillos" class="' + (ST.vista !== "resumen" ? "on" : "") + '">Pasillos</button><button data-vista="resumen" class="' + (ST.vista === "resumen" ? "on" : "") + '">Resumen y Excel</button></div>';
+}
+function hojaNuevoPasillo() {
+  const D = DEPS[ST.dep], usados = new Set(pasillosDe(ST.dep)), libres = [];
+  for (let n = D.desde; n <= D.hasta; n++) if (!usados.has(letraDe(n))) libres.push(letraDe(n));
+  $("hoja").innerHTML = '<h3>Agregar pasillo</h3><p>' + (libres.length ? "Elegí la letra del pasillo nuevo en el " + D.nom + "." : "Ya están todas las letras del " + D.nom + ".") + '</p>'
+    + '<div class="letras">' + libres.map(l => '<button data-letra="' + l + '">' + l + '</button>').join("") + '</div><button class="btn cerrar" data-act="cerrar">Cancelar</button>';
+  abrirHoja(true);
+}
+function abrirHoja(si) { $("velo").classList.toggle("ver", si); document.body.classList.toggle("con-hoja", si); }
+async function crearPasillo(l) {
+  abrirHoja(false);
+  try { await escribir(RAMA + "/pas/" + l + "/_", "PUT", true); ST.cambios[l] = Object.assign({}, ST.cambios[l], { _: true }); abrirPasillo(l); }
+  catch (e) { aviso(e.message, "error"); }
+}
+function abrirPasillo(l) { ST.vista = "pasillo"; ST.pas = l; aviso(""); window.scrollTo(0, 0); pintar(); }
+
+/* ---------- Excel (SheetJS propio del Portal) ---------- */
+async function excel() {
+  try {
+    if (!window.XLSX) await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "https://fabriziovischi10-a11y.github.io/ecommerceportal/lib/xlsx-0.20.3.full.min.js"; s.onload = ok; s.onerror = () => mal(new Error("No se pudo cargar el generador de Excel. Revisá la señal.")); document.head.appendChild(s); });
+    const D = DEPS[ST.dep], dif = diferencias(ST.dep), filas = [];
+    pasillosDe(ST.dep).forEach(l => codigosDe(l, "hoy").forEach(c => { const m = /^D15([A-Z]+)(\d+)N(\d)$/.exec(c); filas.push({ "Código": c, "Depósito": D.nom, "Pasillo": m[1], "Posición": +m[2], "Nivel": +m[3] }); }));
+    const wb = XLSX.utils.book_new(), hoja = (nom, datos) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(datos.length ? datos : [{ "Código": "(ninguna)" }]), nom);
+    hoja("Todas", filas);
+    hoja("Crear en Omarion", dif.crear.map(c => ({ "Código": c })));
+    if (D.wms) hoja("Dar de baja", dif.baja.map(c => ({ "Código": c })));
+    const d = new Date();
+    XLSX.writeFile(wb, "Posiciones " + D.nom + " " + d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate()) + ".xlsx");
+  } catch (e) { aviso(e.message, "error"); pintar(); }
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t || t.disabled) return;
+  if (t.id === "atras") { ST.vista = "pasillos"; aviso(""); return pintar(); }
+  if (t.id === "recargar") return cargar();
+  if (t.dataset.dep) { ST.dep = t.dataset.dep; localStorage.setItem("pos-dep", ST.dep); return pintar(); }
+  if (t.dataset.vista) { ST.vista = t.dataset.vista; window.scrollTo(0, 0); return pintar(); }
+  if (t.dataset.pas) return abrirPasillo(t.dataset.pas);
+  if (t.dataset.letra) return crearPasillo(t.dataset.letra);
+  const a = t.dataset.act, p = +t.dataset.p;
+  if (a === "niv") return tocarNivel(ST.pas, p, t.dataset.n);
+  if (a === "quitar") return quitarPos(ST.pas, p);
+  if (a === "volver") return guardarPos(ST.pas, p, (BASE[ST.pas] || {})[p] || DEPS[depDe(ST.pas)].niv);
+  if (a === "agregar") return agregarPos(ST.pas);
+  if (a === "quitar-ult") return quitarUltima(ST.pas);
+  if (a === "nuevo-pas") return hojaNuevoPasillo();
+  if (a === "cerrar") return abrirHoja(false);
+  if (a === "excel") return excel();
+});
+$("velo").addEventListener("click", e => { if (e.target.id === "velo") abrirHoja(false); });
+
+/* ---------- Arranque ---------- */
+(async () => {
+  if (!PRUEBA) { const d = await PortalAcceso.listo; if (!d) return; ST.yo = d.nombre || d.mail; ST.mail = d.mail || ""; }
+  pintar(); await cargar();
+  setInterval(() => { if (!document.hidden && !Object.keys(ST.guardando).length) cargar(true); }, RECARGA_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) cargar(true); });
+})();
+</script>
+<!-- Botón para volver al Escritorio Portal -->
+<a id="btn-escritorio" href="https://fabriziovischi10-a11y.github.io/ecommerceportal/escritorio.html" title="Volver al Escritorio" aria-label="Volver al Escritorio">
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Escritorio</span></a>
+<style>
+#btn-escritorio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:0;height:46px;padding:0 13px;border-radius:999px;
+  background:linear-gradient(145deg,#2f6bd1,#1f4a9b);color:#fff;text-decoration:none;font:700 14px/1 "Figtree","Montserrat","Segoe UI",system-ui,sans-serif;
+  box-shadow:0 10px 24px -8px rgba(14,39,86,.65),0 0 0 2px #ffd100;opacity:.92;transition:opacity .2s,transform .2s,gap .25s}
+#btn-escritorio svg{width:20px;height:20px;flex:none;stroke:#ffd100;fill:none;stroke-width:2.2}
+#btn-escritorio span{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .25s}
+#btn-escritorio:hover,#btn-escritorio:focus-visible{opacity:1;transform:translateY(-2px);gap:8px;outline:none}
+#btn-escritorio:hover span,#btn-escritorio:focus-visible span{max-width:100px}
+@media print{#btn-escritorio{display:none!important}}
+</style>
+<script>
+/* Si debajo del botón hay una barra fija (por ej. la barra de pestañas del celular), lo sube por encima. */
+(function(){var b=document.getElementById("btn-escritorio");if(!b)return;
+function ubicar(){b.style.bottom="";var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;b.style.visibility="hidden";var e=document.elementFromPoint(x,y);b.style.visibility="";
+for(var p=e;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){var cs=getComputedStyle(p);if(cs.position==="fixed"||cs.position==="sticky"){var top=p.getBoundingClientRect().top;if(top>innerHeight/2)b.style.bottom=(innerHeight-top+12)+"px";break;}}}
+addEventListener("load",function(){setTimeout(ubicar,600)});addEventListener("resize",function(){clearTimeout(ubicar.t);ubicar.t=setTimeout(ubicar,250)});})();
+</script>
+</body>
+</html>
