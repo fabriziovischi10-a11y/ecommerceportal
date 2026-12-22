@@ -3110,10 +3110,18 @@ function gasPorCamion(list,C){const by={};list.forEach(g=>{const k=g.camionId||(
   return Object.keys(by).map(k=>{const a=by[k];let km=0,l=0;a.forEach(g=>{const c=C[g.id];if(c){km+=c.km;l+=Number(g.litros)||0}});
     const last=a.slice().sort((x,y)=>String(y.fecha+(y.hora||"")).localeCompare(String(x.fecha+(x.hora||""))))[0];const id=k.startsWith("?")?null:k;
     return{k,id,lit:a.reduce((t,g)=>t+(Number(g.litros)||0),0),imp:a.reduce((t,g)=>t+gasImp(g),0),n:a.length,km,kml:l?km/l:null,prom:id?camKml(id,C):null,last,viajes:new Set(a.map(g=>(gasSal(g)||{}).id).filter(Boolean)).size}}).sort((a,b)=>b.lit-a.lit)}
+/* 2026-12-22 (pedido del usuario): las alertas de combustible se muestran en Gasoil, ya no en Viajes */
+function alertasCombustibleHTML(){let h='';
+  const CA=S.camiones.filter(c=>c.estado!=="Baja").flatMap(c=>camAlertas(c.id).map(t=>({c,t})));
+   const AL=S.salidas.filter(s=>s.fecha>=addD(today(),-30)&&combAlertas(s).length).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+   if(CA.length||AL.length)h+='<div class="banner" style="background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)">'+IC.alert+' <span><b>Alertas de combustible</b> · '
+     +CA.map(x=>'<a href="#" data-act="edit-cam" data-id="'+x.c.id+'">'+esc(x.t)+'</a>').concat(AL.slice(0,8).map(s=>'<a href="#" data-act="informe" data-id="'+s.id+'">N° '+nro(s)+' '+esc(camLbl(s.camionId))+'</a>: '+esc(combAlertas(s)[0]))).join(" · ")+'</span></div>'
+  return h}
 VIEWS.gasoil=function(){
   const F=UI.gas,C=gasConsumo(),list=gasPeriodo(),st=gasStock(),cf=gasCfg();
   const lG=list.filter(esGasoil),otr=list.filter(g=>!esGasoil(g)),lit=lG.reduce((t,g)=>t+(Number(g.litros)||0),0),imp=lG.reduce((t,g)=>t+gasImp(g),0);let kmT=0,lT=0;list.forEach(g=>{const c=C[g.id];if(c){kmT+=c.km;lT+=Number(g.litros)||0}});
   let h=ph(crumb(["Inicio","inicio"],["Logística","logistica"],["Gasoil"]),"Gasoil",'<button class="btn pri w" data-act="gas-imp">'+IC.up+'Importar Reporte de Consumos</button><button class="btn w" data-act="gas-new">'+IC.plus+'Carga a mano</button>'+dots([{a:"gas-cfg",i:"gear",t:"Precio del litro y tanque"},{a:"gas-compra",i:"plus",t:"Compra para el tanque",w:1},{a:"gas-tpl",i:"dl",t:"Bajar plantilla simple"},{a:"gas-csv",i:"dl",t:"Exportar cargas (CSV)"},"-",{a:"gas-delfilt",i:"trash",t:"Eliminar las cargas del período",dng:1,w:1}]),"fuel");
+  h+=alertasCombustibleHTML();
   h+='<div class="flt"><label>Desde <input type="date" id="ga_d" data-ui="gas.desde" value="'+F.desde+'"></label><label>Hasta <input type="date" id="ga_h" data-ui="gas.hasta" value="'+F.hasta+'"></label>'+[["sem","Esta semana"],["mes","Este mes"],["mesant","Mes anterior"]].map(([k,t])=>'<button class="btn sm ghost" data-act="gas-per" data-v="'+k+'">'+t+'</button>').join("")+'<span class="mu" style="margin-left:auto">Litro a <b>'+fM(cf.precio)+'</b></span></div>';
   h+='<div class="kpis"><div class="kpi"><span class="k">Litros cargados</span><span class="v" style="color:var(--c-viaje)">'+fL(lit)+'</span><span class="s">'+pl(list.length,"carga","cargas")+' · '+new Set(list.map(g=>g.camionId||g.patente)).size+' vehículos</span></div>'
     +'<div class="kpi"><span class="k">Gasto en gasoil</span><span class="v">'+fM(imp)+'</span><span class="s">'+(kmT?fM(imp*(lT/lit||1)/kmT)+" por km recorrido":"")+(otr.length?(kmT?" · ":"")+"otros combustibles: "+fM(otr.reduce((t,g)=>t+gasImp(g),0)):"")+'</span></div>'
@@ -5460,11 +5468,7 @@ VIEWS.viajes=function(){const V=UI.vj,q=(V.q||"").trim(),inR=f=>(!V.desde||f>=V.
   const fuera=viajes.filter(s=>s.estado==="En ruta"&&!inR(s.fecha)&&canalOk(s)),fueraPS=viajes.filter(s=>ps(s)&&!inR(s.fecha)&&canalOk(s));
   let h=ph(crumb(["Inicio","inicio"],["Logística","logistica"],["Viajes"]),"Viajes",'<button class="btn pri w" data-act="cie-open">'+IC.check+'Cierre del día</button><button class="btn w" data-act="res-open">'+IC.file+'Resumen para despacho</button><a class="btn w" href="#gps">'+IC.route+'Satelital</a>',"trip");
   /* buscador + período */
-  /* alertas de combustible: camiones que consumen de más (últimos 30 días) y viajes que volvieron con más litros que el tanque */
-  {const CA=S.camiones.filter(c=>c.estado!=="Baja").flatMap(c=>camAlertas(c.id).map(t=>({c,t})));
-   const AL=S.salidas.filter(s=>s.fecha>=addD(today(),-30)&&combAlertas(s).length).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
-   if(CA.length||AL.length)h+='<div class="banner" style="background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)">'+IC.alert+' <span><b>Alertas de combustible</b> · '
-     +CA.map(x=>'<a href="#" data-act="edit-cam" data-id="'+x.c.id+'">'+esc(x.t)+'</a>').concat(AL.slice(0,8).map(s=>'<a href="#" data-act="informe" data-id="'+s.id+'">N° '+nro(s)+' '+esc(camLbl(s.camionId))+'</a>: '+esc(combAlertas(s)[0]))).join(" · ")+'</span></div>'}
+  /* alertas de combustible: se mudaron a Gasoil (alertasCombustibleHTML) */
   h+='<section class="pn vjbar"><div class="vjq"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="vj_q" data-ui="vj.q" value="'+esc(V.q||"")+'" placeholder="Buscar por N° de viaje, chofer, patente, controlador o destino…" aria-label="Buscar viajes">'+(q?'<button class="btn sm ghost" data-act="vj-q0">Limpiar</button>':"")+'</div>'
     +'<div class="vjper">'+(q?'<span class="mu">Buscando en <b>todos</b> los viajes · '+pl(base.length,"resultado","resultados")+'</span>':'<label>Desde <input type="date" data-ui="vj.desde" value="'+esc(V.desde)+'"></label><label>Hasta <input type="date" data-ui="vj.hasta" value="'+esc(V.hasta)+'"></label>'
       +'<span class="chseg">'+[["hoy","Hoy"],["ayer","Ayer"],["7d","7 días"],["mes","Este mes"],["mesant","Mes anterior"],["todo","Todos"]].map(([k,t])=>'<button type="button" class="'+(V.per===k&&V.desde===V.pd&&V.hasta===V.ph?"on":"")+'" data-act="vj-per" data-v="'+k+'">'+t+'</button>').join("")+'</span>')+'</div></section>';
