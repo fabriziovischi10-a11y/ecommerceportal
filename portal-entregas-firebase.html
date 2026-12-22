@@ -5932,7 +5932,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
         await ref.set({
           fecha: hoy,
           ultima: punto,
-          historial: [...historialPrevio, punto].slice(-1500), // ~18 h de recorrido a 1 punto cada 45 s
+          historial: [...historialPrevio, punto].slice(-1500), // ~25 h de recorrido a 1 punto por minuto
           kmRecorridos: Math.round(km * 1000) / 1000,
           // km que ya se informaron en un cierre anterior del mismo día (para no contarlos dos veces)
           kmYaCerrados: mismoDia ? (previo.kmYaCerrados || 0) : 0,
@@ -5943,7 +5943,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
     };
 
     transmitirUbicacion();
-    const intervalo = setInterval(transmitirUbicacion, 45000);
+    const intervalo = setInterval(transmitirUbicacion, 60000); // 2026-12-18: cada 1 min (antes 45 s), pedido del usuario
     // (la misma ubicación también va al link de seguimiento si la zona está «en camino»: ver vivoPos)
     return () => { cancelado = true; clearInterval(intervalo); };
   }, [choferId, db, vehiculoId]);
@@ -5952,7 +5952,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   /* 2026-12-17 · el camión del link sale del GPS del CELULAR del chofer (el LoJack dejó de llegar).
      Va al doc de la zona y al ecof_<token> de cada boleta pendiente que ya está en camino
      (tomada, o zona con «Tomar reparto»). A las boletas se escribe cada VIVO_POS_SEG como mucho. */
-  const VIVO_POS_SEG = 90;
+  const VIVO_POS_SEG = 55; // con el GPS cada 1 min, el link del cliente se actualiza en cada envío
   const ultVivoPos = useRef(0);
   function vivoPos(ubic) {
     if (!db || !ubic || !ubic.lat) return;
