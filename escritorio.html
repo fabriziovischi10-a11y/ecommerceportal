@@ -235,7 +235,9 @@ const APPS = [
   {id:"reposicion", n:"Reposición", d:"Abastecer las posiciones de picking del Dep. 3 y el galpón nuevo desde tránsito", url:"https://fabriziovischi10-a11y.github.io/ecommerceportal/reposicion.html", c1:"#065f46", c2:"#34d399",
    i:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>'},
   {id:"sucursales", n:"Entregas a Sucursales", d:"El chofer marca salida, llegada, descarga y firma de cada sucursal; tablero de tiempos", url:"https://fabriziovischi10-a11y.github.io/ecommerceportal/sucursales.html", c1:"#1e3a8a", c2:"#facc15",
-   i:'<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/><path d="M7 11h2M15 11h2"/>'}
+   i:'<path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/><path d="M7 11h2M15 11h2"/>'},
+  {id:"posiciones", n:"Posiciones", d:"Crear y quitar posiciones y niveles del Dep. 3 y el galpón nuevo recorriendo el depósito; Excel para Omarion", url:"https://fabriziovischi10-a11y.github.io/ecommerceportal/posiciones.html", c1:"#4c1d95", c2:"#a78bfa",
+   i:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/>'}
 ];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
