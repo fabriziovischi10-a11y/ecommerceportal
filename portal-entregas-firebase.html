@@ -3962,10 +3962,11 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
         estado: "pendiente",
         fechaHora: null,
         fechaCarga: new Date().toISOString().slice(0, 10),
+        segT: nuevoTokSeg(),
       });
     });
 
-    setFacturas([...facturas, ...nuevasFacturas]);
+    Promise.resolve(setFacturas([...facturas, ...nuevasFacturas])).then((ok) => { if (ok !== false) marcarLinksNuevos(nuevasFacturas); });
     setClientes(clientesActualizados);
     clientesRef.current = clientesActualizados;
 
@@ -4004,7 +4005,7 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
       }
     }
 
-    const ok = await setFacturas([...facturas, {
+    const facturaNueva = {
       id: genId(),
       zonaId,
       factura: numero,
@@ -4018,7 +4019,10 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
       origen: "web",
       pedidoWeb: p.numero,
       fechaEntrega: p.fechaEntrega || "",
-    }]);
+      segT: nuevoTokSeg(),
+    };
+    const ok = await setFacturas([...facturas, facturaNueva]);
+    if (ok) marcarLinksNuevos([facturaNueva]);
     if (!ok) {
       setErrorPedido("No se pudo guardar la factura. Probá de nuevo en un momento.");
       setPasandoPedido(null);
@@ -4244,7 +4248,7 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
 
 /* Link de seguimiento para el cliente (2026-12-01): los arma la PC del depósito cada 10 min (seguimiento.js) y deja el mapa
    factura → token en seguimiento_eco/links. */
-function useLinksSeguimiento() {
+function useLinksSeguimiento(facturas) {
   const [links, setLinks] = useState({ map: {}, codigos: {} });
   useEffect(() => {
     let u = null, t = null;
@@ -4253,7 +4257,27 @@ function useLinksSeguimiento() {
     conectar();
     return () => { clearTimeout(t); if (u) u(); };
   }, []);
-  return links;
+  // 2026-12-22: el link sale apenas se carga la factura (segT); la PC después usa ese mismo token
+  return useMemo(() => {
+    const propios = {};
+    (facturas || []).forEach((f) => { if (f && f.id && f.segT) propios[f.id] = f.segT; });
+    return { map: { ...propios, ...links.map }, codigos: links.codigos };
+  }, [facturas, links]);
+}
+/* token del link de seguimiento (20 caracteres, mismo formato que seguimiento.js) */
+const nuevoTokSeg = () => {
+  const b = new Uint8Array(15); crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_");
+};
+/* deja la marca pública ecof_<token> para que el link muestre «Pedido recibido» hasta que la PC arme la ficha */
+function marcarLinksNuevos(lista) {
+  const db = window.__ecoDb; if (!db) return;
+  const at = new Date().toISOString();
+  (lista || []).forEach((f) => {
+    if (!f || !f.segT) return;
+    db.doc("hojaruta/datos/seguimiento_vivo/ecof_" + f.segT).set({ origen: "ecommerce", creadoAt: at, factura: String(f.factura || "") }, { merge: true })
+      .catch((e) => console.warn("No se pudo preparar el link de la factura " + f.factura, e));
+  });
 }
 /* 2026-12-17 · «Avisar por WhatsApp que estoy llegando» lleva también el link de seguimiento
    de las boletas pendientes del cliente (si la PC todavía no generó el link, sale el mensaje sin él). */
@@ -4285,7 +4309,7 @@ function LinkSeguimiento({ token, factura, codigo }) {
   );
 }
 function SeguimientoTab({ facturas, setFacturas, zonas, choferes }) {
-  const linksSeg = useLinksSeguimiento();
+  const linksSeg = useLinksSeguimiento(facturas);
   const [fZona, setFZona] = useState("todas");
   const [fEstado, setFEstado] = useState("todos");
   const [aDeshacer, setADeshacer] = useState(null);
@@ -5855,7 +5879,7 @@ function ChoferFlow({ db, assetsApi, choferes, zonas, facturas, setFacturas, cli
   /* 2026-12-01 · «Tomar pedido» por BOLETA: el chofer la toma y a ESE cliente se le activa «¡Tu pedido está en camino!».
      Factura: tomadoAt / tomadoPor (facturas_por_zona). Link público: hojaruta/datos/seguimiento_vivo/ecof_<token del link>
      = { enCaminoAt, activo } (la página del cliente lo consulta cada 20 s). El token sale de seguimiento_eco/links. */
-  const linksChofer = useLinksSeguimiento();
+  const linksChofer = useLinksSeguimiento(facturas);
   const [tomando, setTomando] = useState(null);
   const vivoFactura = (facturaId, datos) => {
     const tk = linksChofer.map && linksChofer.map[facturaId];
