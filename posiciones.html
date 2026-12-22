@@ -20,6 +20,7 @@
   - posiciones_dep/pas/<pasillo>/p<NN>  "3456" = niveles que tiene la posición NN · "" = posición quitada (cada posición se guarda sola: dos
                                         personas trabajando a la vez no se pisan)
   - posiciones_dep/pas/<pasillo>/_      true = pasillo agregado a mano (todavía sin posiciones)
+  - posiciones_dep/pas/<pasillo>/_quitado  true = pasillo quitado (no se lista; sus posiciones quedan en "")
   - posiciones_dep/movs/<push>          {at, l, p, antes, despues, por, mail}
   Códigos como en el WMS: D15 + pasillo + posición (2 dígitos) + N + nivel (D15K05N3). La app NO toca Omarion: el Excel dice qué crear y qué dar de baja.
 -->
@@ -180,6 +181,8 @@ function vigentes(l) {
 const pasillosDe = dep => { const D = DEPS[dep], s = new Set();
   Object.keys(BASE).concat(Object.keys(ST.cambios)).forEach(l => { const n = nroPasillo(l); if (n >= D.desde && n <= D.hasta) s.add(l); });
   return [...s].sort((a, b) => nroPasillo(a) - nroPasillo(b)); };
+/* pasillos quitados (2026-12-22): _quitado = true → no se listan y la letra vuelve a quedar libre (sus posiciones quedan en "") */
+const pasillosVisibles = dep => pasillosDe(dep).filter(l => !(ST.cambios[l] || {})._quitado);
 const cuenta = l => { const v = vigentes(l), ps = Object.keys(v); return { pos: ps.length, ubic: ps.reduce((t, p) => t + v[p].length, 0) }; };
 function codigosDe(l, origen) {   // origen: "base" (punto de partida) u "hoy"
   const v = origen === "base" ? (BASE[l] || {}) : vigentes(l), out = [];
@@ -252,7 +255,7 @@ function quitarUltima(l) { const ps = Object.keys(vigentes(l)).map(Number); if (
 function pintar() {
   $("atras").hidden = ST.vista !== "pasillo";
   if (ST.vista === "pasillo") return pintarPasillo();
-  const D = DEPS[ST.dep], ls = pasillosDe(ST.dep), tot = ls.reduce((t, l) => { const c = cuenta(l); t.pos += c.pos; t.ubic += c.ubic; return t; }, { pos: 0, ubic: 0 });
+  const D = DEPS[ST.dep], ls = pasillosVisibles(ST.dep), tot = ls.reduce((t, l) => { const c = cuenta(l); t.pos += c.pos; t.ubic += c.ubic; return t; }, { pos: 0, ubic: 0 });
   const dif = diferencias(ST.dep);
   $("dato").textContent = D.nom + " · " + num(tot.pos) + " posiciones · " + num(tot.ubic) + " ubicaciones";
   let h = '<div class="seg">' + Object.keys(DEPS).map(d => '<button data-dep="' + d + '" class="' + (d === ST.dep ? "on" : "") + '">' + DEPS[d].nom + '</button>').join("") + '</div>';
@@ -306,7 +309,7 @@ function pintarBarra() {
   } else $("barra").innerHTML = '<div class="tabs"><button data-vista="pasillos" class="' + (ST.vista !== "resumen" ? "on" : "") + '">Pasillos</button><button data-vista="resumen" class="' + (ST.vista === "resumen" ? "on" : "") + '">Resumen y Excel</button></div>';
 }
 function hojaNuevoPasillo() {
-  const D = DEPS[ST.dep], usados = new Set(pasillosDe(ST.dep)), libres = [];
+  const D = DEPS[ST.dep], usados = new Set(pasillosVisibles(ST.dep)), libres = [];
   for (let n = D.desde; n <= D.hasta; n++) if (!usados.has(letraDe(n))) libres.push(letraDe(n));
   $("hoja").innerHTML = '<h3>Agregar pasillo</h3><p>' + (libres.length ? "Elegí la letra del pasillo nuevo en el " + D.nom + "." : "Ya están todas las letras del " + D.nom + ".") + '</p>'
     + '<div class="letras">' + libres.map(l => '<button data-letra="' + l + '">' + l + '</button>').join("") + '</div><button class="btn cerrar" data-act="cerrar">Cancelar</button>';
@@ -315,7 +318,10 @@ function hojaNuevoPasillo() {
 function abrirHoja(si) { $("velo").classList.toggle("ver", si); document.body.classList.toggle("con-hoja", si); }
 async function crearPasillo(l) {
   abrirHoja(false);
-  try { await escribir(RAMA + "/pas/" + l + "/_", "PUT", true); ST.cambios[l] = Object.assign({}, ST.cambios[l], { _: true }); abrirPasillo(l); }
+  try {
+    await escribir(RAMA + "/pas/" + l, "PATCH", { _: true, _quitado: null });
+    const c = Object.assign({}, ST.cambios[l], { _: true }); delete c._quitado; ST.cambios[l] = c; abrirPasillo(l);
+  }
   catch (e) { aviso(e.message, "error"); }
 }
 function abrirPasillo(l) { ST.vista = "pasillo"; ST.pas = l; aviso(""); window.scrollTo(0, 0); pintar(); }
