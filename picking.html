@@ -75,6 +75,12 @@ main{max-width:640px;margin:0 auto;padding:14px 16px calc(120px + env(safe-area-
 .pas .cnt{margin-top:auto;font-weight:800;font-size:.9rem}
 .pas .cnt b{font:900 1.6rem var(--f-disp);color:var(--c);margin-right:.25rem;vertical-align:-2px}
 .pas:active{transform:scale(.98)}
+/* alta de primera vez (2026-12-22): pasillos tildables */
+.pas.tilde{min-height:84px}
+.pas.tilde .n,.pas.tilde .u{padding-right:34px}
+.pas.tilde .ck{position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:9px;border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;font-weight:900;color:#0B1B3D}
+.pas.tilde.on{border-color:var(--amarillo);background:rgba(255,209,0,.12)}
+.pas.tilde.on .ck{background:var(--amarillo);border-color:var(--amarillo)}
 .lista{display:grid;gap:10px;margin-top:12px}
 .item{display:flex;align-items:center;gap:.7rem;padding:14px;border-radius:16px;border:1px solid var(--border);background:rgba(255,255,255,.06);cursor:pointer;text-align:left;width:100%;min-height:60px}
 .item .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:900 1rem var(--f-disp);background:var(--c,#2f6bd1);color:#0B1B3D;flex:none}
@@ -495,6 +501,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
    VISTAS
    ===================================================================== */
 function render(){const m=$("#main");
+  if(ST.vista==="ingreso"&&ST._ultVista==="ingreso"&&document.activeElement&&/^al-/.test(document.activeElement.id||""))return;   // está escribiendo su nombre: no redibujar
   const yo=ST.yo;$("#yo").hidden=!yo||ST.vista==="super";$("#dot-sola").hidden=!!(yo&&ST.vista!=="super");
   if(yo)$("#yo-t").textContent=pasDe(yo.pasillo).nombre+" · "+yo.nombre;
   if(!ST.cargado.pas){m.innerHTML='<div class="vacio">Conectando con la base…</div>';return}
@@ -511,10 +518,37 @@ function actualizarScanbar(){const ver=(ST.vista==="picking"||ST.vista==="contro
 
 /* a) Ingreso: pasillo */
 /* 2026-11-19: un pasillo fusionado (fusionadoEn) solo aparece mientras le queden pedidos sin terminar (los anteriores a la fusión) */
-function vIngreso(){const P=listaPasillos().filter(p=>!p.fusionadoEn||pedidosDe(p.id).length);
+function vIngreso(){if(!ST.yo&&!ST.verLista&&!LS.get("pk-anotado",null))return vAlta();const P=listaPasillos().filter(p=>!p.fusionadoEn||pedidosDe(p.id).length);
   return'<div class="paso">Paso 1 de 2</div><h1>¿En qué pasillo trabajás?</h1><p class="muted" style="margin:.2rem 0 0">Tocá tu pasillo y después tu nombre.</p>'
     +ctlTarjeta()+supTarjeta()+'<div class="pasillos">'+P.map(p=>{const n=pedidosDe(p.id).length;return'<button class="pas" style="--c:'+esc(p.color||"#2f6bd1")+'" data-a="elegir-pas" data-id="'+esc(p.id)+'"><span class="n">'+esc(p.nombre)+'</span><span class="u">'+esc(p.fusionadoEn?"Pedidos anteriores · ahora va en "+pasDe(p.fusionadoEn).nombre:(p.ubicacion||""))+'</span><span class="cnt"><b>'+n+'</b>'+(n===1?"pedido":"pedidos")+'</span></button>'}).join("")+'</div>'
     +'<div style="text-align:center;margin-top:28px"><button class="btn btn-ghost btn-sm muted" data-a="super">Supervisión</button></div>'}
+/* a0) PRIMERA VEZ (2026-12-22): el pickeador pone nombre y apellido y tilda a qué pasillo(s) pertenece. Queda anotado como integrante
+   (picking/pasillos/<p>/integrantes, igual que si lo agregara el supervisor; si ya estaba con el mismo nombre se usa ese) y guardado en el
+   celular («pk-anotado» + «pk-yo»): las próximas veces entra directo. «Cambiar» lo borra y el próximo que entre se anota de nuevo. */
+const normNom=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ").toLowerCase();
+const capNom=s=>String(s||"").trim().replace(/\s+/g," ").toLowerCase().replace(/(^|[\s'-])(\S)/g,(m,a,b)=>a+b.toUpperCase());
+function vAlta(){const A=ST.alta=ST.alta||{nom:"",ape:"",pas:{}},P=listaPasillos().filter(p=>!p.fusionadoEn);
+  return'<div class="paso">Primera vez</div><h1>¿Quién sos?</h1><p class="muted" style="margin:.2rem 0 12px">Esto se pide una sola vez: después queda guardado en este celular.</p>'
+    +'<div style="display:grid;gap:10px"><input id="al-nom" placeholder="Nombre" autocomplete="given-name" autocapitalize="words" maxlength="40" value="'+esc(A.nom)+'">'
+    +'<input id="al-ape" placeholder="Apellido" autocomplete="family-name" autocapitalize="words" maxlength="40" value="'+esc(A.ape)+'"></div>'
+    +'<h2 style="margin:20px 0 0">¿A qué pasillo pertenecés?</h2><p class="muted small" style="margin:.2rem 0 0">Tildá el tuyo. Si trabajás en más de uno, tildalos todos.</p>'
+    +'<div class="pasillos">'+P.map(p=>'<button class="pas tilde'+(A.pas[p.id]?" on":"")+'" style="--c:'+esc(p.color||"#2f6bd1")+'" data-a="alta-pas" data-id="'+esc(p.id)+'" aria-pressed="'+!!A.pas[p.id]+'"><span class="ck">'+(A.pas[p.id]?"✓":"")+'</span><span class="n">'+esc(p.nombre)+'</span><span class="u">'+esc(p.ubicacion||"")+'</span></button>').join("")+'</div>'
+    +'<button class="btn btn-primary" data-a="alta-ok" style="width:100%;margin-top:18px;min-height:54px;font-size:1.05rem">Guardar y entrar</button>'
+    +'<div style="text-align:center;margin-top:22px;display:grid;gap:6px"><button class="btn btn-ghost btn-sm muted" data-a="alta-lista">Ya estoy en la lista · soy controlador</button><button class="btn btn-ghost btn-sm muted" data-a="super">Supervisión</button></div>'}
+async function altaGuardar(){const A=ST.alta||{nom:"",ape:"",pas:{}},nom=capNom(A.nom),ape=capNom(A.ape),ids=listaPasillos().filter(p=>A.pas[p.id]&&!p.fusionadoEn).map(p=>p.id);
+  if(nom.length<2){toast("Escribí tu nombre","err");$("#al-nom")&&$("#al-nom").focus();return}
+  if(ape.length<2){toast("Escribí tu apellido","err");$("#al-ape")&&$("#al-ape").focus();return}
+  if(!ids.length){toast("Tildá al menos un pasillo","err");return}
+  if(ST.altaGuardando)return;ST.altaGuardando=true;const nombre=nom+" "+ape;
+  try{let primero=null;
+    for(const p of ids){const I=(ST.pasillos[p]||{}).integrantes||{};let k=Object.keys(I).find(k=>normNom(I[k].nombre)===normNom(nombre));
+      if(!k)k=(await R("pasillos/"+p+"/integrantes").push({nombre,alta:ahora(),propio:true})).key;
+      if(!primero)primero={pasillo:p,id:k,nombre}}
+    LS.set("pk-anotado",{nombre,pasillos:ids});ST.yo=primero;LS.set("pk-yo",ST.yo);ST.alta=null;ST.verLista=false;
+    ST.vista="pedidos";render();window.scrollTo(0,0);despierto(true);beep("ok");toast("¡Listo, "+nom+"! Quedaste anotado")}
+  catch(e){toast("No se pudo guardar. Revisá la señal y probá de nuevo.","err")}
+  finally{ST.altaGuardando=false}}
+document.addEventListener("input",e=>{const t=e.target;if(!t||!ST.alta)return;if(t.id==="al-nom")ST.alta.nom=t.value;else if(t.id==="al-ape")ST.alta.ape=t.value});
 /* a2) Ingreso: integrante */
 function vIntegrantes(){const p=pasDe(ST.pasSel),I=Object.keys(p.integrantes||{}).map(id=>Object.assign({id},p.integrantes[id])).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
   return'<button class="btn btn-ghost btn-sm" data-a="ir" data-v="ingreso">‹ Pasillos</button><div class="paso" style="margin-top:6px">Paso 2 de 2 · '+esc(p.nombre)+'</div><h1>¿Quién sos?</h1>'
@@ -1666,10 +1700,13 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   try{switch(a){
     case"m-cerrar":cerrarModal();break;
     case"ir":ST.vista=b.dataset.v;if(ST.vista!=="picking")ST.pedidoId=null;render();window.scrollTo(0,0);break;
+    case"alta-pas":{const A=ST.alta=ST.alta||{nom:"",ape:"",pas:{}};A.pas=Object.assign({},A.pas,{[id]:!A.pas[id]});render();break}
+    case"alta-ok":await altaGuardar();break;
+    case"alta-lista":ST.verLista=true;render();window.scrollTo(0,0);break;
     case"elegir-pas":ST.pasSel=id;ST.vista="integrantes";render();window.scrollTo(0,0);break;
     case"otro-pas":{const p=b.dataset.p,i=((pasDe(p).integrantes)||{})[id];if(!i)return;ST.yo={pasillo:p,id,nombre:i.nombre};LS.set("pk-yo",ST.yo);ST.vista="pedidos";ST.pedidoId=null;render();window.scrollTo(0,0);beep("ok");break}
     case"elegir-int":{const p=pasDe(ST.pasSel),i=(p.integrantes||{})[id];if(!i)return;ST.yo={pasillo:ST.pasSel,id,nombre:i.nombre};LS.set("pk-yo",ST.yo);ST.vista="pedidos";render();despierto(true);beep("ok");break}
-    case"cambiar":confirmar("Cambiar de usuario","¿Querés salir y elegir otro pasillo o integrante?","Cambiar",()=>{ST.yo=null;LS.del("pk-yo");ST.vista="ingreso";ST.pedidoId=null;render()});break;
+    case"cambiar":confirmar("Cambiar de usuario","¿Querés salir? El próximo que entre en este celular va a poner su nombre y su pasillo.","Cambiar",()=>{ST.yo=null;LS.del("pk-yo");LS.del("pk-anotado");ST.verLista=false;ST.alta=null;ST.vista="ingreso";ST.pedidoId=null;render()});break;
     case"tomar":tomar(id,b.dataset.otro);break;
     case"abrir-ped":abrirPedido(id);break;
     case"revisar":ST.pedidoId=id;ST.vista="revisar";render();window.scrollTo(0,0);break;
