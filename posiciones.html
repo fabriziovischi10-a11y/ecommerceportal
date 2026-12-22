@@ -413,7 +413,7 @@ function tocarNivelEtq(k) {
 }
 function etiquetaHTML(e) {
   const c = codigo(e.l, e.p, e.n), dp = depDe(e.l), d = dp === "3" ? "Depósito 3" : (DEPS[dp] || {}).nom || "";
-  return '<div class="et"><div class="cab"><span>PORTAL · ' + esc(d) + '</span><span>UBICACIÓN</span></div><div class="cod' + (c.length > 8 ? " largo" : "") + '">' + esc(c) + '</div>'
+  return '<div class="et"><div class="cab"><span>PORTAL · ' + esc(d) + '</span><span>UBICACIÓN</span></div><div class="cod">' + esc(c.replace(/^D15/, "")) + '</div>'
     + '<div class="partes"><div><small>PASILLO</small><b>' + esc(e.l) + '</b></div><div><small>POSICIÓN</small><b>' + z2(e.p) + '</b></div><div><small>NIVEL</small><b>' + e.n + '</b></div></div>'
     + code128(c) + '</div>';
 }
