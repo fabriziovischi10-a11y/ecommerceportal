@@ -99,6 +99,34 @@ body.con-hoja #btn-escritorio{display:none!important}
 .letras button{min-height:54px;border-radius:12px;border:1px solid var(--borde);background:var(--panel2);font:900 20px Montserrat,sans-serif}
 .cerrar{width:100%;margin-top:6px}
 @media (prefers-reduced-motion:no-preference){.niv button,.btn,.pas{transition:transform .12s}.niv button:active,.btn:active,.pas:active{transform:scale(.96)}}
+/* etiquetas de ubicación (2026-12-22): hoja para elegir + impresión 10x15 térmica */
+.btn.sec{width:100%;margin:0 0 12px;display:flex;align-items:center;justify-content:center;gap:8px}
+.rango{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.rango label{display:grid;gap:6px;color:var(--suave);font-weight:700;font-size:14px}
+.rango select{min-height:54px;border-radius:12px;border:1px solid var(--borde);background:var(--panel2);color:inherit;font:800 18px Figtree,sans-serif;padding:0 12px}
+.nivsel{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:6px 0 12px}
+.nivsel button{min-height:50px;border-radius:12px;border:1px solid var(--borde);background:var(--panel2);font-weight:800}
+.nivsel button.on{background:var(--amar);color:var(--fondo);border-color:var(--amar)}
+.cuenta-etq{font-weight:800;margin:0 0 12px}
+.dos-h{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+#etq{display:none}
+.et{width:150mm;height:100mm;box-sizing:border-box;padding:5mm 7mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}
+.et:last-child{break-after:auto;page-break-after:auto}
+.et .cab{display:flex;justify-content:space-between;font:700 12pt Arial,sans-serif;border-bottom:.6mm solid #000;padding-bottom:1.5mm}
+.et .cod{font:900 60pt/1 Arial,Helvetica,sans-serif;text-align:center;margin:4mm 0 3mm;white-space:nowrap}
+.et .cod.largo{font-size:52pt;margin:5mm 0 4mm}
+.et .partes{display:grid;grid-template-columns:1fr 1fr 1fr;border:.6mm solid #000}
+.et .partes div{text-align:center;padding:1mm 0}
+.et .partes div+div{border-left:.6mm solid #000}
+.et .partes small{display:block;font:700 9pt Arial,sans-serif}
+.et .partes b{font:900 28pt/1.05 Arial,sans-serif}
+.et svg{display:block;width:100%;height:24mm;margin-top:auto}
+@page{size:150mm 100mm;margin:0}
+@media print{
+  body.imprimiendo{background:#fff!important;padding:0!important;margin:0}
+  body.imprimiendo>*:not(#etq){display:none!important}
+  body.imprimiendo #etq{display:block}
+}
 </style>
 </head>
 <body>
@@ -110,6 +138,7 @@ body.con-hoja #btn-escritorio{display:none!important}
 <main id="main"><div class="msg" id="msg"></div><div id="vista"></div></main>
 <div class="barra" id="barra"></div>
 <div class="velo" id="velo"><div class="hoja" id="hoja"></div></div>
+<div id="etq"></div>
 <script id="base-dep" type="application/json">{"K":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","L":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","M":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","N":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","O":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","P":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","T":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","U":"9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","V":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","W":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,16:456","X":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Y":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","Z":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AA":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AB":"1:3456,2:3456,3:3456,4:3456,5:3456,6:3456,7:3456,8:3456,9:3456,10:3456,11:3456,12:3456,13:3456,14:3456,15:3456,16:345","AC":"1:345,2:345,3:345,4:345,5:345,6:345,7:345,8:345,9:345,10:345,11:345,12:345,13:345,14:345,15:345,16:345","AD":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AE":"1:45,2:45,3:45,4:45,5:45,6:45,7:45,8:45,9:45,10:45,11:45,12:45,13:45,14:45,15:45,16:45","AF":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456,15:456,16:456","AG":"1:456,2:456,3:456,4:456,5:456,6:456,7:456,8:456,9:456,10:456,11:456,12:456,13:456,14:456","AX":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456","AY":"1:123456,2:123456,3:456,4:456,5:123456,6:123456,7:123456,8:123456","AZ":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456","BA":"1:123456,2:123456,3:456,4:456,5:123456,6:123456,7:123456,8:123456","BB":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456","BC":"1:123456,2:123456,3:123456,4:456,5:456,6:123456,7:123456,8:123456,9:123456","BD":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456","BE":"1:123456,2:123456,3:123456,4:456,5:456,6:123456,7:123456,8:123456,9:123456","BF":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BG":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BH":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BI":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BJ":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BK":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456","BL":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456,11:123456","BM":"1:123456,2:123456,3:123456,4:123456,5:123456,6:456,7:456,8:123456,9:123456,10:123456,11:123456","BN":"1:123456,2:123456,3:123456,4:123456,5:456,6:456,7:123456,8:123456,9:123456,10:123456,11:123456,12:123456","BO":"1:123456,2:123456,3:123456,4:123456,5:123456,6:123456,7:456,8:456,9:123456,10:123456,11:123456,12:123456","BP":"1:12345,2:12345,3:12345,4:12345,5:12345,6:12345,7:12345,8:12345","BQ":"1:2345,2:2345,3:12345,4:12345,5:12345,6:12345,7:12345,8:12345,9:12345,10:12345,11:12345,12:12345,13:12345,14:12345,15:12345,16:12345,17:12345,18:12345,19:12345,20:12345,21:12345,22:12345,23:12345,24:12345,25:12345,26:12345,27:2345,28:2345,29:12345,30:12345,31:12345,32:12345,33:12345,34:12345,35:12345,36:12345,37:12345,38:12345,39:12345,40:12345,41:12345,42:12345,43:2345,44:2345,45:12345,46:12345,47:12345,48:12345,49:12345,50:12345,51:12345,52:12345"}</script>
 <script>
 "use strict";
@@ -274,6 +303,7 @@ function pintarPasillo() {
   const todas = [...new Set(Object.keys(v).concat(Object.keys(b)).map(Number))].sort((x, y) => x - y);
   let h = '<div class="tot"><div><b>' + l + '</b><span>pasillo</span></div><div><b>' + c.pos + '</b><span>posiciones</span></div><div><b>' + c.ubic + '</b><span>ubicaciones'
     + (d.mas || d.menos ? '<br><span style="color:var(--ok-t)">+' + d.mas + '</span> <span style="color:var(--rojo-t)">−' + d.menos + '</span>' : "") + '</span></div></div>';
+  if (c.pos) h += '<button class="btn sec" data-act="etiquetas">🖨 Imprimir etiquetas</button>';
   if (!todas.length) h += '<div class="card"><p>Este pasillo todavía no tiene posiciones. Tocá <b>＋ Agregar posición</b> abajo.</p></div>';
   h += todas.map(p => {
     const niv = v[p], orig = b[p] || "", guard = ST.guardando[l + "p" + z2(p)];
@@ -341,6 +371,68 @@ async function excel() {
   } catch (e) { aviso(e.message, "error"); pintar(); }
 }
 
+/* ---------- Etiquetas de ubicación (2026-12-22): 10x15 térmica, código grande + Code 128 para la pistola ---------- */
+const C128 = ("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 "
+  + "221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 "
+  + "231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 "
+  + "314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 "
+  + "111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 "
+  + "114131 311141 411131 211412 211214 211232 2331112").split(" ");
+function code128(txt) {   // juego B (letras y números), con dígito de control y zona libre a los costados
+  const v = [104];
+  for (const ch of txt) { const k = ch.charCodeAt(0) - 32; if (k < 0 || k > 94) throw new Error("Carácter no válido en el código: " + ch); v.push(k); }
+  v.push(v.reduce((t, k, i) => t + k * (i || 1), 0) % 103, 106);
+  const ZONA = 10; let x = ZONA, r = "";
+  v.forEach(k => [...C128[k]].forEach((w, i) => { if (i % 2 === 0) r += '<rect x="' + x + '" y="0" width="' + w + '" height="1"/>'; x += +w; }));
+  return '<svg viewBox="0 0 ' + (x + ZONA) + ' 1" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">' + r + '</svg>';
+}
+const posOrden = v => Object.keys(v).map(Number).sort((a, b) => a - b);
+const nivelesDe = v => NIVELES.filter(n => posOrden(v).some(p => v[p].includes(String(n))));
+function hojaEtiquetas() {
+  const l = ST.pas, v = vigentes(l), ps = posOrden(v);
+  if (!ps.length) return aviso("Este pasillo no tiene posiciones para imprimir.", "error");
+  if (!ST.etq || ST.etq.l !== l) ST.etq = { l, desde: ps[0], hasta: ps[ps.length - 1], niv: nivelesDe(v) };
+  pintarHojaEtq(); abrirHoja(true);
+}
+function etiquetasElegidas() {
+  const E = ST.etq, v = vigentes(E.l), out = [];
+  posOrden(v).forEach(p => { if (p < E.desde || p > E.hasta) return; NIVELES.forEach(n => { if (v[p].includes(String(n)) && E.niv.includes(n)) out.push({ l: E.l, p, n }); }); });
+  return out;
+}
+function pintarHojaEtq() {
+  const E = ST.etq, v = vigentes(E.l), ps = posOrden(v), hay = nivelesDe(v), n = etiquetasElegidas().length;
+  const opc = sel => ps.map(p => '<option value="' + p + '"' + (p === sel ? " selected" : "") + '>' + p + '</option>').join("");
+  $("hoja").innerHTML = '<h3>Imprimir etiquetas · pasillo ' + esc(E.l) + '</h3><p>Una etiqueta de 10x15 por ubicación, con el código grande y código de barras para la pistola.</p>'
+    + '<div class="rango"><label>Desde la posición<select data-etq="desde">' + opc(E.desde) + '</select></label><label>Hasta la posición<select data-etq="hasta">' + opc(E.hasta) + '</select></label></div>'
+    + '<p style="margin:0">Niveles</p><div class="nivsel">' + NIVELES.map(k => hay.includes(k) ? '<button data-act="etq-niv" data-n="' + k + '" class="' + (E.niv.includes(k) ? "on" : "") + '" aria-pressed="' + E.niv.includes(k) + '">N' + k + '</button>' : '<span></span>').join("") + '</div>'
+    + '<p class="cuenta-etq">' + (n ? "Son " + num(n) + " etiqueta" + (n === 1 ? "" : "s") + "." : "No hay ubicaciones con esa elección.") + '</p>'
+    + '<div class="dos-h"><button class="btn" data-act="cerrar">Cancelar</button><button class="btn pri" data-act="etq-imprimir"' + (n ? "" : " disabled") + '>🖨 Imprimir</button></div>';
+}
+function tocarNivelEtq(k) {
+  const E = ST.etq; E.niv = E.niv.includes(k) ? E.niv.filter(x => x !== k) : E.niv.concat(k).sort((a, b) => a - b); pintarHojaEtq();
+}
+function etiquetaHTML(e) {
+  const c = codigo(e.l, e.p, e.n), dp = depDe(e.l), d = dp === "3" ? "Depósito 3" : (DEPS[dp] || {}).nom || "";
+  return '<div class="et"><div class="cab"><span>PORTAL · ' + esc(d) + '</span><span>UBICACIÓN</span></div><div class="cod' + (c.length > 8 ? " largo" : "") + '">' + esc(c) + '</div>'
+    + '<div class="partes"><div><small>PASILLO</small><b>' + esc(e.l) + '</b></div><div><small>POSICIÓN</small><b>' + z2(e.p) + '</b></div><div><small>NIVEL</small><b>' + e.n + '</b></div></div>'
+    + code128(c) + '</div>';
+}
+function imprimirEtiquetas() {
+  const lista = etiquetasElegidas(); if (!lista.length) return;
+  if (lista.length > 200 && !confirm("Son " + num(lista.length) + " etiquetas. ¿Imprimir todas?")) return;
+  try { $("etq").innerHTML = lista.map(etiquetaHTML).join(""); }
+  catch (e) { return aviso(e.message, "error"); }
+  abrirHoja(false); document.body.classList.add("imprimiendo");
+  setTimeout(() => window.print(), 60);
+}
+window.addEventListener("afterprint", () => { document.body.classList.remove("imprimiendo"); $("etq").innerHTML = ""; });
+document.addEventListener("change", e => {
+  const s = e.target.closest("select[data-etq]"); if (!s || !ST.etq) return;
+  const k = s.dataset.etq, val = +s.value; ST.etq[k] = val;
+  if (ST.etq.desde > ST.etq.hasta) { if (k === "desde") ST.etq.hasta = val; else ST.etq.desde = val; }
+  pintarHojaEtq();
+});
+
 /* ---------- Eventos ---------- */
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t || t.disabled) return;
@@ -359,6 +451,9 @@ document.addEventListener("click", e => {
   if (a === "nuevo-pas") return hojaNuevoPasillo();
   if (a === "cerrar") return abrirHoja(false);
   if (a === "excel") return excel();
+  if (a === "etiquetas") return hojaEtiquetas();
+  if (a === "etq-niv") return tocarNivelEtq(+t.dataset.n);
+  if (a === "etq-imprimir") return imprimirEtiquetas();
 });
 $("velo").addEventListener("click", e => { if (e.target.id === "velo") abrirHoja(false); });
 
