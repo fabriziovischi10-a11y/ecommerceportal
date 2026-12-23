@@ -1317,9 +1317,9 @@ function ordenCard(s){
   return'<article class="lc '+estCls(s)+chCls(s)+(anul?" anul":"")+(UI.flashSal===s.id?" flash":"")+'" id="oc_'+s.id+'"><div class="ic">'+(pv?IC.truck:IC.store)+'</div>'
     +'<button class="t" data-act="open-hoja" data-id="'+s.id+'">'+chBadge(s)+'<span class="nro">N° '+nro(s)+'</span>'+esc(destT(s)||"Sin destino")+'</button>'
     +'<div class="a">'+vjChip(s)+'<button class="btn sm" data-act="open-orden" data-id="'+s.id+'">'+IC.edit+'Ver orden</button><button class="btn sm" data-act="open-hoja" data-id="'+s.id+'">'+IC.file+'Hoja</button>'+(anul?"":nextBtn(s))+menu+'</div>'
-    +'<div class="m">'+camP(s.camionId)+(s.acopladoId?'<span class="tag ac">+ acoplado '+esc((get("camiones",s.acopladoId)||{}).patente||"")+'</span>':"")+'<span><b>'+chofN(s.choferId)+'</b>'+(s.cobradorId?' · cobra '+chofN(s.cobradorId):"")+(ayuT(s)?' · ayuda '+esc(ayuT(s)):"")+'</span>'
+    +'<div class="m">'+camP(s.camionId)+(modeloDe(s.camionId)?'<span>'+esc(modeloDe(s.camionId))+'</span>':"")+(s.acopladoId?'<span class="tag ac">+ acoplado '+esc((get("camiones",s.acopladoId)||{}).patente||"")+'</span>':"")+'<span><b>'+chofN(s.choferId)+'</b>'+(s.cobradorId?' · cobra '+chofN(s.cobradorId):"")+(ayuT(s)?' · ayuda '+esc(ayuT(s)):"")+'</span>'
     +(s.portonId?'<span class="tag">'+esc(portT(s.portonId))+'</span>':"")+'<span>'+esc(rutaT(p))+'</span><span>'+pl(p.stops.length,"parada","paradas")+'</span>'
-    +(p.total?'<span><b>'+(p.exact?"":"≈ ")+fKm(p.total)+'</b> previstos</span>':"")+(kmR!=null?'<span>'+fKm(kmR)+' reales</span>':"")+odoChip(s)+gpsChip(s)+gasChip(s)+cargaChip(s)+ctrlChip(s)+costoChip(s)
+    +(p.total?'<span><b>'+(p.exact?"":"≈ ")+fKm(p.total)+'</b> previstos</span>':"")+(kmR!=null?'<span>'+fKm(kmR)+' reales</span>':"")+odoChip(s)+gpsChip(s)+gasChip(s)+cargaChip(s)+ctrlChip(s)+llevaChip(s)+costoChip(s)
     +(pv&&!anul&&!cargasDe(s).length?chip("Falta cargar el Excel en la hoja","warn"):"")+(nn?novBtn(s,nn):"")+'</div>'+fechasRow(s)+'</article>';
 }
 VIEWS.ordenes=function(){
@@ -1745,11 +1745,11 @@ const addMenu=(act,noun,kind)=>dd(IC.plus+"Agregar",[{a:act,i:"edit",t:"Cargar a
 function kmCam(c){let m=Number(c.km)||0;S.salidas.forEach(s=>{if(s.camionId===c.id)m=Math.max(m,Number(s.kmRegreso)||0,Number(s.kmSalida)||0)});return m||null}
 VIEWS.flota=function(){
   const busy=new Set(S.salidas.filter(s=>s.fecha===today()&&["Programada","Cargada","En ruta"].includes(s.estado)).flatMap(s=>[s.camionId,s.acopladoId]));
-  const list=S.camiones.filter(c=>match("flota",[c.patente,c.interno,c.modelo,c.tipo])).sort((a,b)=>(isAcop(a)-isAcop(b))||String(a.patente).localeCompare(String(b.patente)));
-  return ph(crumb(["Inicio","inicio"],["Base de datos","base"],["Flota"]),"Flota",addMenu("new-cam","vehículo","camiones"),"truck")+qbox("flota","Buscar patente, modelo, tipo…")
+  const list=S.camiones.filter(c=>match("flota",[c.patente,c.interno,c.modelo,c.tipo,c.obs])).sort((a,b)=>(isAcop(a)-isAcop(b))||String(a.patente).localeCompare(String(b.patente)));
+  return ph(crumb(["Inicio","inicio"],["Base de datos","base"],["Flota"]),"Flota",addMenu("new-cam","vehículo","camiones"),"truck")+qbox("flota","Buscar patente, modelo, tipo, observación…")+flotaNotaHtml()
   +'<section class="pn"><div class="pnh"><h2>'+pl(S.camiones.filter(x=>!isAcop(x)).length,"camión","camiones")+' · '+pl(S.camiones.filter(isAcop).length,"acoplado","acoplados")+'</h2><span class="s">VTV y SENASA vienen del Parte diario'+(APT&&APT.at?' (actualizado '+fD(APT.at.slice(0,10))+' '+APT.at.slice(11,16)+' UTC)':APT?'':' · no se pudo leer, se muestra la VTV cargada acá')+' · Para quitar uno, ponelo en estado «Baja»: deja de aparecer pero se conserva el historial</span></div>'
-  +(list.length?'<div class="tw"><table class="wide"><thead><tr><th>Patente</th><th>Modelo</th><th>Tipo</th><th class="num">Km</th><th class="num">Tanque</th><th class="num">Consumo</th><th>VTV</th><th>SENASA</th><th>Seguro</th><th>Para salir</th><th>Hoy</th><th class="num">Viajes mes</th><th>Estado</th></tr></thead><tbody>'
-    +list.map(c=>'<tr class="ck" data-act="edit-cam" data-id="'+c.id+'"><td>'+plate(c.patente)+(c.interno?' <span class="sub">int. '+esc(c.interno)+'</span>':"")+'</td><td>'+esc(c.modelo||"—")+'</td><td>'+(isAcop(c)?'<span class="tag ac">'+esc(c.tipo)+'</span>':esc(c.tipo||"—"))+'</td><td class="num mono">'+fN(kmCam(c))+'</td><td class="num mono">'+(c.tanqueL?fN(c.tanqueL)+" L":'<span class="mu">—</span>')+'</td><td class="num mono">'+(c.consumoKmL?fKml(c.consumoKmL)+" km/L":'<span class="mu">—</span>')+((m,A)=>m?'<div class="sub" title="Medido de carga en carga en los últimos 30 días'+(A.length?" · "+esc(A[0]):"")+'"'+(A.length?' style="color:var(--bad);font-weight:700"':"")+'>'+(A.length?"⚠ ":"")+"real "+fKml(m.kml)+'</div>':"")(camConsumo30(c.id),camAlertas(c.id))+'</td>'+(a=>'<td>'+(a.vtvTr?chip("En trámite","warn"):venc(a.vtv))+'</td><td>'+(a.snTr?chip("En trámite","warn"):venc(a.sn))+'</td><td>'+venc(c.seguroVence)+'</td><td title="'+esc(a.bad.concat(a.warn).join(" · ")||"VTV, SENASA y seguro al día")+'">'+(a.st==="bad"?chip("No apto","bad"):a.st==="warn"?chip("Revisar","warn"):chip("Apto","ok"))+'</td>')(aptCam(c))+'<td>'+(busy.has(c.id)?chip("Asignado","info"):c.estado==="Disponible"||!c.estado?chip("Libre","ok"):"—")+'</td><td class="num mono">'+S.salidas.filter(s=>(s.camionId===c.id||s.acopladoId===c.id)&&s.fecha>=ms()&&actSal(s)).length+'</td><td>'+chip(c.estado||"Disponible",c.estado==="En taller"?"warn":c.estado==="Baja"?"mute":"ok")+'</td></tr>').join("")+'</tbody></table></div>'
+  +(list.length?'<div class="tw"><table class="wide"><thead><tr><th>Patente</th><th>Modelo</th><th>Tipo</th><th>Observaciones</th><th class="num">Km</th><th class="num">Tanque</th><th class="num">Consumo</th><th>VTV</th><th>SENASA</th><th>Seguro</th><th>Para salir</th><th>Hoy</th><th class="num">Viajes mes</th><th>Estado</th></tr></thead><tbody>'
+    +list.map(c=>'<tr class="ck" data-act="edit-cam" data-id="'+c.id+'"><td>'+plate(c.patente)+(c.interno?' <span class="sub">int. '+esc(c.interno)+'</span>':"")+'</td><td>'+esc(c.modelo||"—")+'</td><td>'+(isAcop(c)?'<span class="tag ac">'+esc(c.tipo)+'</span>':esc(c.tipo||"—"))+'</td><td style="min-width:180px;max-width:280px;white-space:normal" title="'+esc(c.obs||"")+'">'+(c.obs?esc(String(c.obs).length>90?String(c.obs).slice(0,88)+"…":c.obs):'<span class="mu">—</span>')+'</td><td class="num mono">'+fN(kmCam(c))+'</td><td class="num mono">'+(c.tanqueL?fN(c.tanqueL)+" L":'<span class="mu">—</span>')+'</td><td class="num mono">'+(c.consumoKmL?fKml(c.consumoKmL)+" km/L":'<span class="mu">—</span>')+((m,A)=>m?'<div class="sub" title="Medido de carga en carga en los últimos 30 días'+(A.length?" · "+esc(A[0]):"")+'"'+(A.length?' style="color:var(--bad);font-weight:700"':"")+'>'+(A.length?"⚠ ":"")+"real "+fKml(m.kml)+'</div>':"")(camConsumo30(c.id),camAlertas(c.id))+'</td>'+(a=>'<td>'+(a.vtvTr?chip("En trámite","warn"):venc(a.vtv))+'</td><td>'+(a.snTr?chip("En trámite","warn"):venc(a.sn))+'</td><td>'+venc(c.seguroVence)+'</td><td title="'+esc(a.bad.concat(a.warn).join(" · ")||"VTV, SENASA y seguro al día")+'">'+(a.st==="bad"?chip("No apto","bad"):a.st==="warn"?chip("Revisar","warn"):chip("Apto","ok"))+'</td>')(aptCam(c))+'<td>'+(busy.has(c.id)?chip("Asignado","info"):c.estado==="Disponible"||!c.estado?chip("Libre","ok"):"—")+'</td><td class="num mono">'+S.salidas.filter(s=>(s.camionId===c.id||s.acopladoId===c.id)&&s.fecha>=ms()&&actSal(s)).length+'</td><td>'+chip(c.estado||"Disponible",c.estado==="En taller"?"warn":c.estado==="Baja"?"mute":"ok")+'</td></tr>').join("")+'</tbody></table></div>'
     :'<div class="none">Ningún vehículo coincide.</div>')+'</section>';
 };
 VIEWS.choferes=function(){
@@ -3227,16 +3227,16 @@ const INF=[
    return{kpis:[["Órdenes de carga",sum(rows,r=>r.ord)],["Km previstos",fN(Math.round(sum(rows,r=>r.kmp)))],["Clientes visitados",fN(sum(rows,r=>r.cli))],["Facturado preventa",fM(sum(rows,r=>r.fac))],["Guías despachadas",fN(sum(rows,r=>r.gui))],["Novedades",sum(rows,r=>r.nov)],["Pallets recibidos",fN(sum(rows,r=>r.pal))],["Gasoil",fL(sum(rows,r=>r.lit))+" · "+fM(sum(rows,r=>r.gas))]],
     cols:[["Período","perL","t"],["Órdenes","ord","n"],["Preventa","pv","n"],["Sucursales","sc","n"],["Km previstos","kmp","km"],["Km reales","kmr","km"],["Clientes","cli","n"],["Facturado","fac","m"],["Guías","gui","n"],["Unidades","uni","n"],["Novedades","nov","n"],["Recepciones","rec","n"],["Pallets","pal","n"],["Litros gasoil","lit","n"],["$ gasoil","gas","m"],["Rendimiento km/L","kml","d2"]],rows,chart:{lab:"perL",val:"ord",t:"Órdenes por "+(mode==="mes"?"mes":"día"),noSort:true}}}},
  {id:"ordenes",cat:"Operación",t:"Viajes",d:"Solo los viajes que salieron (en viaje o ya volvieron): camión, chofer, destinos, km y gasoil. Las órdenes de carga que no salieron no aparecen",ill:"orden",f:["canal","cam","cho","suc"],
-  run(F){const rows=viaF(F).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.nro||0)-(b.nro||0)).map(s=>({nro:nro(s),fecha:fDL(s.fecha),canal:s.canal,cam:camLbl(s.camionId)+(s.acopladoId?" + "+camLbl(s.acopladoId):""),cho:chofT(s.choferId),cob:chofT(s.cobradorId),ayu:ayuT(s),dest:destT(s),qmin:cargaMin(s),cmin:ctrlMin(s),est:(EST[s.estado]||[s.estado])[0],kmp:Math.round(kmPrevS(s)),kmr:kmRealS(s),por:s.portonId?portT(s.portonId):"",ctrl:persT(s.controladorId),lit:s.litrosViaje!=null?s.litrosViaje:((viajeGas(s)||{}).l||null),gas:(viajeGas(s)||{}).imp||null,kml:s.rendKml||null}));
+  run(F){const rows=viaF(F).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.nro||0)-(b.nro||0)).map(s=>({nro:nro(s),fecha:fDL(s.fecha),canal:s.canal,cam:camLbl(s.camionId)+(s.acopladoId?" + "+camLbl(s.acopladoId):""),mod:modeloDe(s.camionId),uni:llevaViaje(s).u,imp:llevaViaje(s).imp,cho:chofT(s.choferId),cob:chofT(s.cobradorId),ayu:ayuT(s),dest:destT(s),qmin:cargaMin(s),cmin:ctrlMin(s),est:(EST[s.estado]||[s.estado])[0],kmp:Math.round(kmPrevS(s)),kmr:kmRealS(s),por:s.portonId?portT(s.portonId):"",ctrl:persT(s.controladorId),lit:s.litrosViaje!=null?s.litrosViaje:((viajeGas(s)||{}).l||null),gas:(viajeGas(s)||{}).imp||null,kml:s.rendKml||null}));
    return{kpis:[["Viajes",rows.length],["En viaje",rows.filter(r=>r.est==="En viaje").length],["Volvieron",rows.filter(r=>r.est==="Volvió").length],["Preventa",rows.filter(r=>r.canal==="Preventa").length],["Sucursales",rows.filter(r=>r.canal!=="Preventa").length],["Km previstos",fN(sum(rows,r=>r.kmp))],["Km reales",fN(sum(rows,r=>r.kmr))]],
-    cols:[["N°","nro","t"],["Fecha","fecha","t"],["Canal","canal","t"],["Camión","cam","t"],["Chofer","cho","t"],["Cobrador","cob","t"],["Ayudante","ayu","t"],["Destinos","dest","t"],["Estado","est","t"],["Km prev.","kmp","km"],["Km reales","kmr","km"],["Portón","por","t"],["Controlador","ctrl","t"],["Carga (min)","qmin","n"],["Control (min)","cmin","n"],["Litros gasoil","lit","n"],["$ gasoil","gas","m"],["Rendimiento km/L","kml","d2"]],rows}}},
+    cols:[["N°","nro","t"],["Fecha","fecha","t"],["Canal","canal","t"],["Camión","cam","t"],["Modelo","mod","t"],["Chofer","cho","t"],["Cobrador","cob","t"],["Ayudante","ayu","t"],["Destinos","dest","t"],["Unidades","uni","n"],["Importe","imp","m"],["Estado","est","t"],["Km prev.","kmp","km"],["Km reales","kmr","km"],["Portón","por","t"],["Controlador","ctrl","t"],["Carga (min)","qmin","n"],["Control (min)","cmin","n"],["Litros gasoil","lit","n"],["$ gasoil","gas","m"],["Rendimiento km/L","kml","d2"]],rows}}},
  {id:"camiones",cat:"Operación",t:"Por camión",d:"Viajes, km, gasoil, consumo y novedades de cada unidad",ill:"truck",f:["canal","cam"],
   run(F){const S1=viaF(F),C=gasConsumo(),G=S.gasoil.filter(g=>inP(g.fecha,F)&&(!F.cam||g.camionId===F.cam));
    const ids=[...new Set(S1.map(s=>s.camionId).concat(S1.map(s=>s.acopladoId)).concat(G.map(g=>g.camionId)).filter(Boolean))];
    const rows=ids.map(id=>{const ss=S1.filter(s=>s.camionId===id||s.acopladoId===id),gg=G.filter(g=>g.camionId===id);let k=0,l=0;gg.forEach(g=>{const c=C[g.id];if(c){k+=c.km;l+=+g.litros||0}});
-     return{cam:camLbl(id),tipo:(get("camiones",id)||{}).tipo||"",via:ss.length,dias:new Set(ss.map(s=>s.fecha)).size,kmp:Math.round(sum(ss,kmPrevS)),kmr:sum(ss,kmRealS),lit:sum(gg,g=>g.litros),gas:sum(gg,gasImp),kml:l?Math.round(k/l*100)/100:null,nov:S.novedades.filter(n=>ss.some(s=>s.id===n.salidaId)).length}}).sort((a,b)=>b.via-a.via||b.lit-a.lit);
+     return{cam:camLbl(id),mod:modeloDe(id),tipo:(get("camiones",id)||{}).tipo||"",via:ss.length,dias:new Set(ss.map(s=>s.fecha)).size,kmp:Math.round(sum(ss,kmPrevS)),kmr:sum(ss,kmRealS),lit:sum(gg,g=>g.litros),gas:sum(gg,gasImp),kml:l?Math.round(k/l*100)/100:null,nov:S.novedades.filter(n=>ss.some(s=>s.id===n.salidaId)).length}}).sort((a,b)=>b.via-a.via||b.lit-a.lit);
    return{kpis:[["Unidades usadas",rows.filter(r=>r.via).length],["Viajes",sum(rows,r=>r.via)],["Km previstos",fN(sum(rows,r=>r.kmp))],["Litros",fL(sum(rows,r=>r.lit))],["$ gasoil",fM(sum(rows,r=>r.gas))]],
-    cols:[["Camión","cam","t"],["Tipo","tipo","t"],["Viajes","via","n"],["Días","dias","n"],["Km previstos","kmp","km"],["Km reales","kmr","km"],["Litros gasoil","lit","n"],["$ gasoil","gas","m"],["km/L","kml","d2"],["Novedades","nov","n"]],rows,chart:{lab:"cam",val:"via",t:"Viajes por camión"}}}},
+    cols:[["Camión","cam","t"],["Modelo","mod","t"],["Tipo","tipo","t"],["Viajes","via","n"],["Días","dias","n"],["Km previstos","kmp","km"],["Km reales","kmr","km"],["Litros gasoil","lit","n"],["$ gasoil","gas","m"],["km/L","kml","d2"],["Novedades","nov","n"]],rows,chart:{lab:"cam",val:"via",t:"Viajes por camión"}}}},
  {id:"personal",cat:"Operación",t:"Choferes, cobradores y ayudantes",d:"Viajes de cada persona (como chofer, cobrador o ayudante), km, novedades y rechazos",ill:"driver",f:["canal","cho"],
   run(F){const S1=viaF(F),N=S.novedades.filter(n=>inP(n.fecha,F)&&(!F.canal||n.canal===F.canal));
    const ayK=s=>s.ayudanteId||(s.ayudanteNom?"m:"+s.ayudanteNom.trim().toLowerCase():"");const ids=[...new Set(S1.flatMap(s=>[s.choferId,s.cobradorId,ayK(s)]).filter(Boolean))].filter(id=>!F.cho||id===F.cho);
@@ -3249,7 +3249,7 @@ const INF=[
    if(F.canal!=="Sucursales"&&!F.suc)S.progzon.filter(p=>inP(p.fecha,F)).forEach(p=>{const st=pzStatus(p);rows.push({fecha:p.fecha,fechaL:fDL(p.fecha),tipo:"Preventa",dest:pzLabel(p),det:(p.zonaIds||[]).map(zonaT).join(", "),est:st.t,k:st.k,ord:st.sal?nro(st.sal):""})});
    if(F.canal!=="Preventa")S.progsuc.filter(p=>inP(p.fecha,F)&&(!F.suc||p.sucursalId===F.suc)).forEach(p=>{const st=progStatus(p);rows.push({fecha:p.fecha,fechaL:fDL(p.fecha),tipo:"Sucursales",dest:sucT(p.sucursalId),det:p.rubro||"",est:st.t,k:st.k,ord:st.sal?nro(st.sal):""})});
    rows.sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.tipo.localeCompare(b.tipo));const ok=rows.filter(r=>r.k==="ok").length,no=rows.filter(r=>r.k==="no").length,va=rows.filter(r=>r.k!=="susp").length;
-   return{kpis:[["Programados",rows.length],["Cumplidos",ok],["En curso",rows.filter(r=>r.k==="curso").length],["No cumplidos",no],["Pendientes",rows.filter(r=>r.k==="pend").length],["% cumplido",pct(ok,va)]],
+   return{kpis:[["Programados",rows.length],["Cumplidos",ok],["En curso",rows.filter(r=>r.k==="curso").length],["No cumplidos",no],["Pendientes",rows.filter(r=>r.k==="pend").length],["% cumplido",pct(ok,va)]].concat(F.canal||F.suc?[]:["Preventa","Sucursales"].map(c=>{const a=rows.filter(r=>r.tipo===c);return["% "+c.toLowerCase(),pct(a.filter(r=>r.k==="ok").length,a.filter(r=>r.k!=="susp").length)]})),
     cols:[["Fecha","fechaL","t"],["Canal","tipo","t"],["Destino","dest","t"],["Zonas / rubro","det","t"],["Estado","est","t"],["Orden","ord","t"]],rows}}},
  {id:"sucursales",cat:"Sucursales",t:"Por sucursal",d:"Viajes, programa cumplido, guías, unidades y observaciones de cada sucursal",ill:"store",f:["suc"],
   run(F){const S1=salF(Object.assign({},F,{canal:"Sucursales"}));
@@ -3328,7 +3328,7 @@ VIEWS.informes=function(){
   const cats={};INF.forEach(r=>(cats[r.cat]=cats[r.cat]||[]).push(r));
   let h=ph(crumb(["Inicio","inicio"],["Informes"]),"Informes","","chart");
   h+='<p class="lead">Elegí un informe: se arma con los datos del sistema, lo filtrás por fechas, camión, chofer o sucursal, y lo bajás en Excel o lo imprimís en PDF.</p>';
-  h+='<div class="tiles">'+tile({act:"kpi-open",cls:"m-hist wide",ill:"chart",t:"Tablero de KPI",p:"Los indicadores clave del período, comparados con el anterior y con su meta: cumplimiento, rechazos, remitos sin firma, consumo de gasoil y más",meta:[KPIS.length+" indicadores","semáforo por meta"]})+'</div>';
+  h+='<div class="tiles">'+tile({act:"kpi-open",cls:"m-hist wide",ill:"chart",t:"Tablero de KPI",p:"Los indicadores clave del período, comparados con el anterior y con su meta: preventa y sucursales por separado, cumplimiento, rechazos, consumo de gasoil y más",meta:[KPIS.length+" indicadores","semáforo por meta"]})+'</div>';
   h+=askBox();
   const A=UI.inf.area;h+='<div class="seg2 inf-areas" role="tablist">'+AREAS.map(([k,t])=>'<button class="'+(A===k?"on":"")+'" data-act="inf-area" data-v="'+k+'">'+esc(t)+'</button>').join("")+'</div>';
   Object.keys(cats).filter(c=>!A||areaOf(cats[c][0])===A).forEach(c=>{h+='<div class="secl">'+esc(c==="Depósito"?"Depósito · carga de camiones":c==="Recepción"?"Recepción de mercadería":c)+'</div><div class="tiles four">'+cats[c].map(r=>tile({act:"inf-open",v:r.id,cls:"sm "+(areaOf(r)==="rec"?"m-caja":areaOf(r)==="gas"?"m-viaje":"m-hist"),ill:r.ill,t:r.t,p:r.d})).join("")+'</div>'});
@@ -3340,10 +3340,11 @@ function askBox(){const F=UI.inf;
     +'<div class="ask-ej">'+["¿Qué camión hizo más km y cuánto gasoil gastó?","¿Qué sucursal tiene más guías pendientes?","¿Qué controlador tiene más observaciones por orden?","Resumime la semana"].map(q=>'<button class="btn sm ghost" data-act="inf-askq" data-v="'+esc(q)+'">'+esc(q)+'</button>').join("")+'</div>'
     +(F.ans?'<div class="ask-ans" id="askans">'+F.ans+'</div>':'<div id="askans"></div>')+'</div></section>';
 }
-function infFiltros(r){const F=UI.inf,f=r.f||[];
+const perTxt=(r,F)=>r.meses?"todos los meses hasta hoy":infPer(F);
+function infFiltros(r){const F=UI.inf,f=r.f||[];if(r.meses&&!f.length)return"";
   const quick=[["hoy","Hoy"],["sem","Esta semana"],["mes","Este mes"],["mesant","Mes anterior"],["anio","Este año"]];
-  return'<div class="flt"><label>Desde <input type="date" id="if_d" data-ui="inf.desde" value="'+F.desde+'"></label><label>Hasta <input type="date" id="if_h" data-ui="inf.hasta" value="'+F.hasta+'"></label>'
-    +quick.map(([k,t])=>'<button class="btn sm ghost" data-act="inf-per" data-v="'+k+'">'+t+'</button>').join("")+'</div><div class="flt">'
+  return(r.meses?'<div class="flt">':'<div class="flt"><label>Desde <input type="date" id="if_d" data-ui="inf.desde" value="'+F.desde+'"></label><label>Hasta <input type="date" id="if_h" data-ui="inf.hasta" value="'+F.hasta+'"></label>'
+    +quick.map(([k,t])=>'<button class="btn sm ghost" data-act="inf-per" data-v="'+k+'">'+t+'</button>').join("")+'</div><div class="flt">')
     +(f.includes("canal")?'<select id="if_c" data-ui="inf.canal" aria-label="Canal">'+opts([["","Preventa y sucursales"],"Preventa","Sucursales"],F.canal)+'</select>':"")
     +(f.includes("cam")?'<select id="if_cam" data-ui="inf.cam" aria-label="Camión">'+opts([["","Todos los camiones"]].concat(S.camiones.slice().sort((a,b)=>isAcop(a)-isAcop(b)||String(a.patente).localeCompare(String(b.patente))).map(c=>[c.id,c.patente+(isAcop(c)?" (acoplado)":"")])),F.cam)+'</select>':"")
     +(f.includes("cho")?'<select id="if_cho" data-ui="inf.cho" aria-label="Persona">'+opts([["","Todos los choferes y cobradores"]].concat(S.choferes.slice().sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre))).map(c=>[c.id,c.nombre])),F.cho)+'</select>':"")
@@ -3362,8 +3363,8 @@ VIEWS.informe=function(){
   const F=UI.inf;if(r.grp&&!r.grp.some(g=>g[0]===F.grp))F.grp=r.grp[0][0];
   const R=runInf(r.id,F);
   let h=ph(crumb(["Inicio","inicio"],["Informes","informes"],[r.t]),r.t,'<button class="btn pri w" data-act="inf-xlsx">'+IC.dl+'Excel</button><button class="btn w" data-act="inf-pdf">'+IC.file+'Imprimir / PDF</button>',r.ill);
-  h+='<p class="lead">'+esc(r.d)+'</p>'+topeNota()+infFiltros(r);
-  h+='<div class="kpis">'+R.kpis.map(([l,v])=>'<div class="kpi"><span class="k">'+esc(l)+'</span><span class="v" style="font-size:'+(String(v).length>12?"17px":"24px")+'">'+esc(String(v))+'</span><span class="s">'+esc(infPer(F))+'</span></div>').join("")+'</div>';
+  h+='<p class="lead">'+esc(r.d)+'</p>'+(r.meses&&!["salidas","gasoil","progzon","progsuc"].some(k=>TOPE[k])?"":topeNota())+infFiltros(r)+(r.pre?r.pre(F):"");
+  h+='<div class="kpis">'+R.kpis.map(([l,v])=>'<div class="kpi"><span class="k">'+esc(l)+'</span><span class="v" style="font-size:'+(String(v).length>12?"17px":"24px")+'">'+esc(String(v))+'</span><span class="s">'+esc(perTxt(r,F))+'</span></div>').join("")+'</div>';
   h+=vizCard(R);
   h+='<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-hist)"></span>'+pl(R.rows.length,"fila","filas")+'</h2><span class="s">'+esc(infFiltrosTxt(F)||"Sin filtros")+'</span></div>'+(R.rows.length?infTable(R,400):'<div class="none">No hay datos para este período y filtros.</div>')+'</section>';
   return h;
@@ -3373,13 +3374,13 @@ function setPer(k){const t=today(),F=UI.inf;
   else if(k==="mesant"){const d=new Date(+t.slice(0,4),+t.slice(5,7)-2,1),e=new Date(+t.slice(0,4),+t.slice(5,7)-1,0);const f=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");F.desde=f(d);F.hasta=f(e)}
   else if(k==="anio"){F.desde=t.slice(0,4)+"-01-01";F.hasta=t}}
 async function infXlsx(){const r=infGet(UI.inf.id),F=UI.inf,R=runInf(r.id,F);if(!downloads){toast("La descarga no está disponible en esta vista");return}
-  await loadXLSX();const aoa=[["Portal Distribuidora · "+r.t],["Período: "+infPer(F)+(infFiltrosTxt(F)?" · "+infFiltrosTxt(F):"")],[],R.cols.map(c=>c[0])].concat(R.rows.map(x=>R.cols.map(c=>{const v=x[c[1]];return v==null?"":typeof v==="number"?Math.round(v*100)/100:String(v)})));
+  await loadXLSX();const aoa=[["Portal Distribuidora · "+r.t],["Período: "+perTxt(r,F)+(infFiltrosTxt(F)?" · "+infFiltrosTxt(F):"")],[],R.cols.map(c=>c[0])].concat(R.rows.map(x=>R.cols.map(c=>{const v=x[c[1]];return v==null?"":typeof v==="number"?Math.round(v*100)/100:String(v)})));
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=R.cols.map(c=>({wch:Math.min(48,Math.max(10,c[0].length+2,...R.rows.slice(0,200).map(x=>String(x[c[1]]??"").length+1)))}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Informe");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Indicador","Valor"]].concat(R.kpis.map(([l,v])=>[l,String(v)]))),"Resumen");
   const name=(r.t+" "+(F.desde||"")+" a "+(F.hasta||today())).replace(/[\\/:*?"<>|]+/g,"-")+".xlsx";
   try{await downloads.save({filename:name,data:new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado")}catch(e){if(e&&e.code!=="declined")toast("No se pudo descargar")}}
 function infPdf(){const r=infGet(UI.inf.id),F=UI.inf,R=runInf(r.id,F);
-  const head='<header class="p-head">'+P_LOGO+'<div class="p-wm"><b>PORTAL</b><i>DISTRIBUIDORA</i></div><div class="p-doc"><small>INFORME</small><b style="font-size:18px">'+esc(r.t)+'</b><span>'+esc(infPer(F))+'</span></div></header><div class="p-stripe"><i></i><i></i><i></i></div>';
+  const head='<header class="p-head">'+P_LOGO+'<div class="p-wm"><b>PORTAL</b><i>DISTRIBUIDORA</i></div><div class="p-doc"><small>INFORME</small><b style="font-size:18px">'+esc(r.t)+'</b><span>'+esc(perTxt(r,F))+'</span></div></header><div class="p-stripe"><i></i><i></i><i></i></div>';
   const inner=head+(infFiltrosTxt(F)?'<p style="margin:6px 0;font-size:12px">'+esc(infFiltrosTxt(F))+'</p>':"")+'<div class="p-tot">'+R.kpis.slice(0,6).map(([l,v],i)=>pK(l,esc(String(v)),["#1f4a9b","#e0261c","#2b8a3e","#6f42d6","#f08c00","#0b8f7c"][i])).join("")+'</div>'
     +(()=>{const c=vizHtml(R,F.ct,F.cm),D=chartData(R,F.cm);return c?VZ_PRINT+'<h3>'+esc(D?D.t:"Gráfico")+'</h3><div style="margin:4px 0 12px;break-inside:avoid">'+c+'</div>':""})()
     +'<table class="p-t"><thead><tr>'+R.cols.map(c=>'<th'+(c[2]!=="t"?' style="text-align:right"':"")+'>'+esc(c[0])+'</th>').join("")+'</tr></thead><tbody>'+R.rows.map(x=>'<tr class="r">'+R.cols.map(c=>'<td'+(c[2]!=="t"?' style="text-align:right"':"")+'>'+esc(fmtCell(x[c[1]],c[2]))+'</td>').join("")+'</tr>').join("")+'</tbody></table>'
@@ -3517,7 +3518,6 @@ const KPIS=[
  {id:"guias3",a:"Distribución",t:"Guías atrasadas (+3 días)",u:"n",dir:"down",meta:0,now:true,h:"Guías de sucursales sin salir hace más de 3 días (hoy)",calc(){return S.guias.filter(g=>{const s=guiaSt(g);return s.k==="pend"&&s.d>3}).length}},
  {id:"rec",a:"Recepción",t:"Recepciones",u:"n",h:"Remitos de proveedores recibidos",calc(F){return recF(F).length}},
  {id:"pal",a:"Recepción",t:"Pallets recibidos",u:"n",h:"Suma de pallets de los remitos",calc(F){return sum(recF(F),r=>r.pallets)}},
- {id:"sinf",a:"Recepción",t:"Remitos sin firma",u:"%",dir:"down",meta:0,h:"Recepciones sin firma de recibido",calc(F){const R=recF(F);return R.length?R.filter(r=>!r.firmado).length*100/R.length:null}},
  {id:"dif",a:"Recepción",t:"Remitos con diferencia",u:"%",dir:"down",meta:2,h:"La cantidad total del remito no coincide con lo cargado",calc(F){const R=recF(F);return R.length?R.filter(recDif).length*100/R.length:null}},
  {id:"kml",a:"Gasoil",t:"Consumo de la flota",u:"km/L",dir:"up",meta:3.5,h:"Km entre cargas ÷ litros",calc(F){const C=gasConsumo();let k=0,l=0;S.gasoil.forEach(g=>{const c=C[g.id];if(c&&inP(g.fecha,F)){k+=c.km;l+=+g.litros||0}});return l?k/l:null}},
  {id:"litros",a:"Gasoil",t:"Litros de gasoil",u:"L",h:"Total cargado en el período",calc(F){return sum(S.gasoil.filter(g=>inP(g.fecha,F)),g=>g.litros)}},
@@ -3535,10 +3535,11 @@ function spark(vals){const v=vals.map(x=>x==null?null:Number(x)),ok=v.filter(x=>
   const mn=Math.min(...ok),mx=Math.max(...ok),W=120,H=30,y=x=>H-3-(mx===mn?.5:(x-mn)/(mx-mn))*(H-8);let pts=[];v.forEach((x,i)=>{if(x!=null)pts.push([(i*(W-8)/(v.length-1)+4).toFixed(1),y(x).toFixed(1)])});const L=pts[pts.length-1];
   return'<svg class="vz-spark" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><polyline points="'+pts.map(p=>p.join(",")).join(" ")+'"/><circle cx="'+L[0]+'" cy="'+L[1]+'" r="3"/></svg>'}
 VIEWS.kpis=function(){
-  const F=UI.inf,PF=prevPer(F),oc=kpiCfg().ocultos||[];
+  const F=UI.inf,PF=prevKpi(F),oc=kpiCfg().ocultos||[];
   let h=ph(crumb(["Inicio","inicio"],["Informes","informes"],["Tablero de KPI"]),"Tablero de KPI",(canWrite?'<button class="btn w" data-act="kpi-cfg">'+IC.gear+'Metas y KPI visibles</button>':"")+'<button class="btn pri w" data-act="kpi-xlsx">'+IC.dl+'Excel</button><button class="btn w" data-act="kpi-pdf">'+IC.file+'Imprimir / PDF</button>',"chart");
-  h+='<p class="lead">Cada indicador compara el período elegido con el período anterior del mismo largo ('+esc(infPer(PF))+') y con su meta. La línea chiquita muestra las últimas 8 semanas.</p>';
+  h+='<p class="lead">Cada indicador compara el período elegido con el anterior ('+esc(infPer(PF))+') y con su meta. La línea chiquita muestra las últimas 8 semanas.</p>';
   h+='<div class="flt"><label>Desde <input type="date" id="kp_d" data-ui="inf.desde" value="'+F.desde+'"></label><label>Hasta <input type="date" id="kp_h" data-ui="inf.hasta" value="'+F.hasta+'"></label>'+[["hoy","Hoy"],["sem","Esta semana"],["mes","Este mes"],["mesant","Mes anterior"],["anio","Este año"]].map(([k,t])=>'<button class="btn sm ghost" data-act="inf-per" data-v="'+k+'">'+t+'</button>').join("")+'</div>';
+  h+=rechAviso();
   const areas={};KPIS.filter(k=>!oc.includes(k.id)).forEach(k=>(areas[k.a]=areas[k.a]||[]).push(k));
   Object.keys(areas).forEach(a=>{h+='<div class="secl">'+esc(a)+'</div><div class="kgrid">'+areas[a].map(k=>{const v=k.calc(F),pv=k.now?null:k.calc(PF),st=kStatus(k,v),m=kMeta(k);
     let dl="";if(v!=null&&pv!=null&&pv!==0){const d=(v-pv)*100/Math.abs(pv),better=k.dir?(k.dir==="up"?d>0:d<0):null;dl='<span class="kd '+(Math.abs(d)<.5?"":better===null?"":better?"up":"dn")+'">'+(d>0?"▲":d<0?"▼":"■")+" "+Math.abs(d).toLocaleString("es-AR",{maximumFractionDigits:0})+'% vs anterior ('+esc(kFmt(pv,k.u))+')</span>'}
@@ -3554,15 +3555,15 @@ function formKpi(){const c=kpiCfg(),metas=Object.assign({},c.metas||{}),oc=new S
     save:async()=>{const m={},o=[];document.querySelectorAll("[data-km]").forEach(i=>m[i.dataset.km]=i.value===""?"":Number(i.value));document.querySelectorAll("[data-kv]").forEach(i=>{if(!i.checked)o.push(i.dataset.kv)});
       await C("config").doc("kpis").set({metas:m,ocultos:o,updatedAt:new Date().toISOString(),updatedBy:uid})}});
 }
-function kpiRows(){const F=UI.inf,PF=prevPer(F),oc=kpiCfg().ocultos||[];return KPIS.filter(k=>!oc.includes(k.id)).map(k=>{const v=k.calc(F),pv=k.now?null:k.calc(PF),st=kStatus(k,v),m=kMeta(k);return{a:k.a,t:k.t,v:kFmt(v,k.u),pv:k.now?"(foto de hoy)":kFmt(pv,k.u),m:m!=null&&k.dir?(k.dir==="up"?"≥ ":"≤ ")+kFmt(m,k.u):"",st:st?st.t:"",vr:v,pr:pv}})}
+function kpiRows(){const F=UI.inf,PF=prevKpi(F),oc=kpiCfg().ocultos||[];return KPIS.filter(k=>!oc.includes(k.id)).map(k=>{const v=k.calc(F),pv=k.now?null:k.calc(PF),st=kStatus(k,v),m=kMeta(k);return{a:k.a,t:k.t,v:kFmt(v,k.u),pv:k.now?"(foto de hoy)":kFmt(pv,k.u),m:m!=null&&k.dir?(k.dir==="up"?"≥ ":"≤ ")+kFmt(m,k.u):"",st:st?st.t:"",vr:v,pr:pv}})}
 Object.assign(GACT,{
   "kpi-open":()=>{location.hash="#kpis"},
   "kpi-cfg":()=>{if(canWrite)formKpi()},
   "inf-area":el=>{UI.inf.area=el.dataset.v||"";render()},
   "kpi-xlsx":async()=>{if(!downloads){toast("La descarga no está disponible en esta vista");return}await loadXLSX();const F=UI.inf,rows=kpiRows();
-    const ws=XLSX.utils.aoa_to_sheet([["Portal Distribuidora · Tablero de KPI"],["Período: "+infPer(F)+" · comparado con "+infPer(prevPer(F))],[],["Área","KPI","Valor","Período anterior","Meta","Estado"]].concat(rows.map(r=>[r.a,r.t,r.v,r.pv,r.m,r.st])));ws["!cols"]=[{wch:14},{wch:34},{wch:16},{wch:18},{wch:14},{wch:18}];
+    const ws=XLSX.utils.aoa_to_sheet([["Portal Distribuidora · Tablero de KPI"],["Período: "+infPer(F)+" · comparado con "+infPer(prevKpi(F))],[],["Área","KPI","Valor","Período anterior","Meta","Estado"]].concat(rows.map(r=>[r.a,r.t,r.v,r.pv,r.m,r.st])));ws["!cols"]=[{wch:14},{wch:34},{wch:16},{wch:18},{wch:14},{wch:18}];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"KPI");try{await downloads.save({filename:"Tablero KPI "+(F.desde||"")+" a "+(F.hasta||today())+".xlsx",data:new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado")}catch(e){if(e&&e.code!=="declined")toast("No se pudo descargar")}},
-  "kpi-pdf":()=>{const F=UI.inf,rows=kpiRows();const head='<header class="p-head">'+P_LOGO+'<div class="p-wm"><b>PORTAL</b><i>DISTRIBUIDORA</i></div><div class="p-doc"><small>TABLERO DE KPI</small><b style="font-size:18px">'+esc(infPer(F))+'</b><span>vs '+esc(infPer(prevPer(F)))+'</span></div></header><div class="p-stripe"><i></i><i></i><i></i></div>';
+  "kpi-pdf":()=>{const F=UI.inf,rows=kpiRows();const head='<header class="p-head">'+P_LOGO+'<div class="p-wm"><b>PORTAL</b><i>DISTRIBUIDORA</i></div><div class="p-doc"><small>TABLERO DE KPI</small><b style="font-size:18px">'+esc(infPer(F))+'</b><span>vs '+esc(infPer(prevKpi(F)))+'</span></div></header><div class="p-stripe"><i></i><i></i><i></i></div>';
     const col={"En meta":"#0ca30c","Cerca de la meta":"#b77f00","Fuera de meta":"#d03b3b"};
     dlDoc("Tablero KPI "+(F.desde||"")+" a "+(F.hasta||today())+".html","Tablero de KPI",head+'<table class="p-t"><thead><tr><th>Área</th><th>KPI</th><th style="text-align:right">Valor</th><th style="text-align:right">Período anterior</th><th>Meta</th><th>Estado</th></tr></thead><tbody>'+rows.map(r=>'<tr class="r"><td>'+esc(r.a)+'</td><td><b>'+esc(r.t)+'</b></td><td style="text-align:right"><b>'+esc(r.v)+'</b></td><td style="text-align:right">'+esc(r.pv)+'</td><td>'+esc(r.m)+'</td><td style="color:'+(col[r.st]||"#52514e")+'"><b>'+esc(r.st)+'</b></td></tr>').join("")+'</tbody></table><footer class="p-foot"><span>Portal Distribuidora · TMS · Tablero de KPI</span><span>Impreso el '+new Date().toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"})+'</span></footer>')}
 });
@@ -4121,7 +4122,7 @@ function odoPrev(s){let m=0;const v=viajeGas(s);if(v&&v.km0)return v.km0;
   S.gasoil.forEach(g=>{if(g.camionId===s.camionId&&g.fecha<=s.fecha)m=Math.max(m,Number(g.km)||0)});
   S.salidas.forEach(x=>{if(x.id!==s.id&&x.camionId===s.camionId&&x.fecha<=s.fecha)m=Math.max(m,Number(x.kmRegreso)||0,Number(x.kmSalida)||0)});return m||null}
 /** valor que lleva el viaje: facturado (preventa) o importe de las guías (sucursales) */
-const valorViaje=s=>s.canal==="Preventa"?sum(cargasDe(s),c=>c.totalFac):sum(guiasDe(s),gImp);
+const valorViaje=s=>llevaViaje(s).imp||0;
 /** litros reales del viaje (cargas del tanque asignadas o cargados a mano al volver) */
 const litReal=s=>{const v=viajeGas(s);if(v&&v.l)return v.l;if(s.litrosViaje!=null&&s.litrosViaje!=="")return Number(s.litrosViaje)||null;return null};
 /** gasoil estimado cuando no hay litros: km del viaje (reales o, si no hay odómetro, los previstos) ÷ km por litro × precio */
@@ -4226,7 +4227,7 @@ function formSalio(s){const prev=odoPrev(s),cm=cajaMatch(s);
     fields:[{k:"horaSalida",label:"Hora de salida",type:"time",req:true},{k:"kmSalida",label:"Odómetro al salir (km)",type:"number",help:(prev?"Último odómetro conocido de "+esc(camLbl(s.camionId))+": "+fN(prev)+" km. ":"")+"Si no lo tenés, dejalo vacío: el gasoil se estima con los km del viaje"},
       {k:"cajaChica",label:"Caja chica que se le entrega ($)",type:"number",full:true,help:cm.length?"Según la tabla: "+esc(cm.map(x=>x.nombre+" "+fM(x.monto)).join(" + ")):"No hay caja chica cargada para "+(s.canal==="Preventa"?"estas zonas":"estas sucursales")+" · la cargás en Base de datos › Caja chica"}],
     save:async d=>{if(prev&&d.kmSalida!=null&&d.kmSalida<prev-5&&!MF.okBajo){MF.okBajo=1;ferr("El odómetro es menor que el último conocido ("+fN(prev)+" km). Revisalo; si está bien, tocá «Marcar salida» otra vez.");return false}
-      await C("salidas").doc(s.id).update(Object.assign(s.estado==="Programada"?cargadaCampos(s):{},{estado:"En ruta",horaSalida:d.horaSalida,salidaAt:today()+"T"+d.horaSalida,kmSalida:d.kmSalida,cajaChica:d.cajaChica,updatedAt:new Date().toISOString(),updatedBy:uid}));
+      await C("salidas").doc(s.id).update(Object.assign(s.estado==="Programada"?cargadaCampos(s):{},{estado:"En ruta",horaSalida:d.horaSalida,salidaAt:today()+"T"+d.horaSalida,kmSalida:d.kmSalida,cajaChica:d.cajaChica,llevo:llevaDocs(s),updatedAt:new Date().toISOString(),updatedBy:uid}));
       /* 2026-11-26: Preventa → GestiEntrega (rutas, cobrador, caja chica, camión y facturas), sin esperar */
       if(s.canal==="Preventa")setTimeout(()=>geEnviarYAvisar(Object.assign({},get("salidas",s.id)||s,{cajaChica:d.cajaChica})),1200);
       /* arranca solo el seguimiento satelital de la patente */
@@ -5263,6 +5264,7 @@ function formCierre(s){const fin=s.estado==="Finalizada",vg=viajeGas(s)||{},km0=
     values:Object.assign({},s,{horaRegreso:s.horaRegreso||nowHM(),kmSalida:km0,fuente:KMF[f0],kmMano:F0.mano}),
     extra:'<button type="button" class="btn" id="rgCost">'+IC.plus+'Cargar combustible o costos</button><button type="button" class="btn" id="rgNC">'+IC.up+'Notas de crédito</button>',
     fields:[{k:"comb",type:"html",cls:"recbox"},{k:"x9",type:"sec",label:"Notas de crédito de la vuelta"},{k:"ncres",type:"html",cls:"recbox"},
+      ...(s.canal==="Preventa"?[{k:"xr",type:"sec",label:"Rechazos de la preventa"},{k:"rechBox",type:"html",cls:"recbox"},{k:"rechUnid",label:"Unidades rechazadas",type:"number",help:"Las que volvieron en el camión. Si no volvió nada, poné 0"},{k:"rechImp",label:"Importe rechazado ($)",type:"number",help:"Vacío = lo que marcó el chofer en GestiEntrega o, si no hay, las notas de crédito"}]:[]),
       {k:"x0",type:"sec",label:"Horario y odómetro"},{k:"horaSalida",label:"Hora de salida",type:"time"},{k:"horaRegreso",label:"Hora de regreso",type:"time",req:true},
       {k:"kmSalida",label:"Odómetro al salir",type:"number",help:vg.km0&&!hayN(s.kmSalida)?"Tomado de la carga de combustible":""},{k:"kmRegreso",label:"Odómetro al volver",type:"number"},
       {k:"x1",type:"sec",label:"Km para el rendimiento"},{k:"fuente",label:"Tomar los km de",type:"seg",options:Object.values(KMF),full:true},{k:"kmMano",label:"Km recorridos (a mano)",type:"number"},
@@ -5274,6 +5276,7 @@ function formCierre(s){const fin=s.estado==="Finalizada",vg=viajeGas(s)||{},km0=
       if(combAlertas(s).length)$("f_comb").innerHTML+='<span style="color:var(--bad);font-weight:700">⚠ '+combAlertas(s).map(esc).join(" · ")+'</span>';
       $("rgCost").onclick=()=>{closeForm();formCostos(get("salidas",s.id)||s)};
       $("f_ncres").innerHTML=ncResumen(s)+'<span><button type="button" class="btn sm" id="rgNC2">'+IC.up+'Cargar notas de crédito (Excel o a mano)</button></span>';
+      if(s.canal==="Preventa"){const pinta=()=>{const b=$("f_rechBox");if(!b)return;const L=rechGE(s);b.innerHTML=RJ.st==="ok"?(L.length?'<span><b>GestiEntrega: '+pl(L.length,"factura rechazada","facturas rechazadas")+' · '+fM(sum(L,f=>f.amount))+'</b></span>'+L.slice(0,6).map(f=>'<span>'+esc(f.clientName||"—")+' · <span class="mu">'+esc(RJ_MOT[f.rejectionReason]||"Sin motivo")+'</span> · <b>'+fM(f.amount)+'</b></span>').join("")+(L.length>6?'<span class="mu">y '+(L.length-6)+' más…</span>':""):'<span class="mu">El chofer no marcó facturas rechazadas en GestiEntrega.</span>'):'<span class="mu">'+(RJ.st==="err"?"No se pudo leer GestiEntrega: cargá el importe a mano.":"Leyendo GestiEntrega…")+'</span>'};pinta();rechCargar().then(pinta)}
       const goNC=()=>{closeForm();formNC(get("salidas",s.id)||s,x=>formCierre(x))};$("rgNC").onclick=goNC;$("rgNC2").onclick=goNC;
       const num=n=>{const v=F.elements[n].value;return v===""?null:Number(v)};
       const fk=()=>{const t=(F.querySelector('input[name="fuente"]:checked')||{}).value;return Object.keys(KMF).find(k=>KMF[k]===t)||"mano"};
@@ -5288,8 +5291,9 @@ function formCierre(s){const fin=s.estado==="Finalizada",vg=viajeGas(s)||{},km0=
     save:async d=>{if(d.kmRegreso!=null&&d.kmSalida!=null&&d.kmRegreso<d.kmSalida){ferr("El odómetro al volver no puede ser menor que el de salida.");return false}
       const k=Object.keys(KMF).find(x=>KMF[x]===d.fuente)||"mano",km=kmFuentes(s,{kmSalida:d.kmSalida,kmRegreso:d.kmRegreso,kmMano:d.kmMano})[k];
       if(k==="mano"&&!km){ferr("Poné los km recorridos o elegí otra fuente.");return false}
+      if(d.rechUnid<0||d.rechImp<0){ferr("Los rechazos no pueden ser negativos.");return false}
       const l=litViaje(s)||null;
-      const u={horaSalida:d.horaSalida,horaRegreso:d.horaRegreso,kmSalida:d.kmSalida,kmRegreso:d.kmRegreso,kmFuente:k,kmViaje:km||null,litrosViaje:l,litrosFuente:"cargas",rendKml:km&&l?Math.round(km/l*100)/100:null};
+      const u={llevo:llevaDocs(s),...(s.canal==="Preventa"?{rechUnid:d.rechUnid,rechImp:d.rechImp}:{}),horaSalida:d.horaSalida,horaRegreso:d.horaRegreso,kmSalida:d.kmSalida,kmRegreso:d.kmRegreso,kmFuente:k,kmViaje:km||null,litrosViaje:l,litrosFuente:"cargas",rendKml:km&&l?Math.round(km/l*100)/100:null};
       u.gasEstimado=l?null:gasEstim(Object.assign({},s,u,{gasEstimado:null}));
       u.regresoAt=fin&&s.regresoAt?String(s.regresoAt).slice(0,11)+(d.horaRegreso||nowHM()):today()+"T"+(d.horaRegreso||nowHM());if(!s.salidaAt&&d.horaSalida)u.salidaAt=s.fecha+"T"+d.horaSalida;
       await C("salidas").doc(s.id).update(Object.assign(u,{estado:"Finalizada",cerradoAt:s.cerradoAt||new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:uid}));
@@ -5421,7 +5425,7 @@ function informeHtml(s){const p=plan(s),pv=s.canal==="Preventa",c=costoViaje(s),
       +(r?'<p><b>'+fN(U.km)+' km ÷ '+fL(lit)+' = '+fKml(r)+' km/L</b> · '+fKml(lit*100/U.km)+' L cada 100 km</p>':""):'<p class="mu">Sin cargas de combustible en este viaje.</p>')
     +'<h3 style="margin:12px 0 6px">Notas de crédito de la vuelta</h3>'+ncTabla(s)+pkInformeParc(s)
     +'<h3 style="margin:12px 0 6px">Costos</h3><div class="tw"><table class="wide" style="min-width:420px"><tbody>'+c.L.map(x=>'<tr><td>'+esc(x.t)+(x.d?'<div class="sub">'+esc(x.d)+'</div>':"")+'</td><td class="num mono">'+fM(x.m)+'</td></tr>').join("")+'</tbody><tfoot><tr><td><b>Total del viaje</b></td><td class="num mono"><b>'+fM(c.tot)+'</b></td></tr></tfoot></table></div>'
-    +'<div class="tw" style="margin-top:8px"><table class="wide" style="min-width:420px"><tbody>'+row(pv?"Facturado que llevó":"Mercadería que llevó",c.val?fM(c.val):"—")+row("Costo sobre lo "+(pv?"facturado":"despachado"),fPct(c.pct))+row("Costo por km",c.porKm?fM(c.porKm):"—")+row(pv?"Clientes":"Paradas",String(c.paradas))
+    +'<div class="tw" style="margin-top:8px"><table class="wide" style="min-width:420px"><tbody>'+row(pv?"Facturado que llevó":"Mercadería que llevó",c.val?fM(c.val):"—")+row("Unidades que llevó",(l=>l.u!=null?fN(l.u):"—")(llevaViaje(s)))+(pv?(L=>row("Rechazos",L.length?fM(sum(L,e=>e.imp))+(L.some(e=>e.u!=null)?" · "+fN(sum(L,e=>e.u))+" u.":""):"—"))(rechViaje(s)):"")+row("Costo sobre lo "+(pv?"facturado":"despachado"),fPct(c.pct))+row("Costo por km",c.porKm?fM(c.porKm):"—")+row(pv?"Clientes":"Paradas",String(c.paradas))
       +(pv?row("Facturas · entregas",fN(cs.reduce((t,x)=>t+(x.nFacturas||0),0))+" · "+p.stops.filter(x=>x.ent==="Entregado").length+"/"+p.stops.length+" entregados"):row("Guías",G.length+" · "+fN(G.reduce((t,g)=>t+gUnid(g),0))+" u."))+row("Novedades",nov.length?nov.length+" ("+nov.filter(n=>n.estado!=="Resuelta").length+" sin resolver)":"ninguna")+'</tbody></table></div>'}
 function informeViaje(s){openForm({title:"Informe del viaje N° "+nro(s),color:"c-viaje",wide:true,noSave:true,fields:[{k:"inf",type:"html",cls:"gdet"}],
   extra:'<button type="button" class="btn" id="ivPrint">'+IC.dl+'Descargar / imprimir</button>'+(canWrite?'<button type="button" class="btn" id="ivCost">'+IC.plus+'Costos y combustible</button><button type="button" class="btn pri" id="ivEdit">'+IC.edit+'Editar cierre</button>':""),
@@ -5442,7 +5446,7 @@ Object.assign(UI.vj,{q:UI.vj.q||"",est:UI.vj.est||"",vista:UI.vj.vista||"tabla",
 const vjNorm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 /** texto donde se busca cada viaje: número, chofer/cobrador/ayudante, patentes, controlador, destinos y localidades */
 function vjTexto(s){const p=plan(s),cam=get("camiones",s.camionId)||{},ac=get("camiones",s.acopladoId)||{};
-  return vjNorm([chofT(s.choferId),chofT(s.cobradorId),ayuT(s),cam.patente,normPat(cam.patente),ac.patente,normPat(ac.patente),cam.interno,
+  return vjNorm([chofT(s.choferId),chofT(s.cobradorId),ayuT(s),cam.patente,normPat(cam.patente),ac.patente,normPat(ac.patente),cam.interno,cam.modelo,
     persT(s.controladorId),destT(s),rutaT(p),(p.locs||[]).map(L=>locName(L.loc)).join(" "),s.canal,(EST[s.estado]||[s.estado])[0]].join(" | "))}
 /** coincide si están todas las palabras buscadas (patente sin espacios ni guiones) */
 function vjMatch(s,q){const T=vjTexto(s);return vjNorm(q).replace(/^n[°º.]?\s*(?=\d)/,"").split(/\s+/).filter(Boolean).every(w=>/^\d+$/.test(w)?(Number(w)===Number(s.nro)||(w.length>=3&&T.includes(w))||new RegExp("(^|[^0-9])"+w+"([^0-9]|$)").test(T.replace(/\b0+(\d)/g,"$1"))):(T.includes(w)||(normPat(w).length>=3&&T.includes(normPat(w).toLowerCase()))))}
@@ -5478,7 +5482,7 @@ VIEWS.viajes=function(){const V=UI.vj,q=(V.q||"").trim(),inR=f=>(!V.desde||f>=V.
   h+='<div class="kpis"><div class="kpi"><span class="k">Viajes</span><span class="v">'+L.length+'</span><span class="s">'+cnt["Por salir"]+' por salir · '+cnt["En ruta"]+' en viaje · '+cnt.Finalizada+' volvieron</span></div>'
     +'<div class="kpi"><span class="k">Kilómetros</span><span class="v" style="color:var(--c-rut)">'+fN(Math.round(km))+'</span><span class="s">'+(L.length?fN(Math.round(km/L.length))+" km por viaje":"—")+'</span></div>'
     +'<div class="kpi"><span class="k">Rendimiento</span><span class="v" style="color:var(--c-viaje)">'+(rP?fKml(rP)+' <small style="font-size:13px">km/L</small>':"—")+'</span><span class="s">'+fL(lit)+' de gasoil cargados</span></div>'
-    +'<div class="kpi"><span class="k">Costo de los viajes</span><span class="v" style="color:var(--c-caja)">'+fM(cost)+'</span><span class="s">'+(km?fM(cost/km)+" por km":"—")+'</span></div></div>';
+    +'<div class="kpi"><span class="k">Costo de los viajes</span><span class="v" style="color:var(--c-caja)">'+fM(cost)+'</span><span class="s">'+(km?fM(cost/km)+" por km":"—")+(v=>v?" · llevan "+fM(v)+" de mercadería":"")(L.reduce((t,s)=>t+valorViaje(s),0))+'</span></div></div>';
   /* pestañas de estado + canal + orden + vista */
   h+='<div class="vjtabs"><div class="seg2" role="tablist">'+[["","Todos"],["Por salir","Por salir"],["En ruta","En viaje"],["Finalizada","Volvieron"]].map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(V.est===k)+'" class="'+(V.est===k?"on":"")+'" data-act="vj-est" data-v="'+k+'">'+t+' <b class="vjc">'+cnt[k]+'</b></button>').join("")+'</div>'
     +canalSeg(q?viajes.filter(s=>vjMatch(s,q)):viajes.filter(s=>inR(s.fecha)||ps(s)))
@@ -5489,14 +5493,14 @@ VIEWS.viajes=function(){const V=UI.vj,q=(V.q||"").trim(),inR=f=>(!V.desde||f>=V.
   if(!L.length)return h+'<div class="emptycard" style="padding:26px">'+(q?'No hay viajes que coincidan con «'+esc(q)+'». Probá con el número, el apellido del chofer o la patente.':"No hay viajes en estas fechas. Las órdenes aparecen acá, «por salir», cuando grabás su hoja de ruta.")+(q?' <button class="btn sm" data-act="vj-q0">Limpiar búsqueda</button>':' <button class="btn sm" data-act="vj-per" data-v="todo">Ver todos</button>')+'</div>';
   if(V.vista==="tarj")return h+'<div class="lcs">'+L.map(ordenCard).join("")+'</div>'+(V.est!=="Finalizada"&&cnt["En ruta"]?ljVivo():"");
   const hl=t=>{if(!q)return esc(t);let x=esc(t);vjNorm(q).split(/\s+/).filter(w=>w.length>1).forEach(w=>{const re=new RegExp("("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","ig");x=x.replace(re,"<mark>$1</mark>")});return x};
-  h+='<section class="pn"><div class="tw"><table class="wide vjt"><thead><tr><th>N°</th><th>Fecha</th><th>Estado</th><th>Camión</th><th>Chofer</th><th>Controlador</th><th>Destino</th><th>Salida → regreso</th><th class="num">Km</th><th class="num">km/L</th><th class="num">Costo</th><th></th></tr></thead><tbody>'
+  h+='<section class="pn"><div class="tw"><table class="wide vjt"><thead><tr><th>N°</th><th>Fecha</th><th>Estado</th><th>Camión</th><th>Chofer</th><th>Controlador</th><th>Destino</th><th class="num">Lleva</th><th>Salida → regreso</th><th class="num">Km</th><th class="num">km/L</th><th class="num">Costo</th><th></th></tr></thead><tbody>'
     +L.map(s=>{const cam=get("camiones",s.camionId)||{},ac=get("camiones",s.acopladoId),r=vjRend(s),c=costoViaje(s),u=kmUsado(s);
       return'<tr class="ck'+(UI.flashSal===s.id?" flash":"")+'" data-act="open-hoja" data-id="'+s.id+'"><td data-l="N°"><span class="nro">'+hl(nro(s))+'</span><div class="sub">'+(s.canal==="Preventa"?"Preventa":"Sucursales")+'</div></td>'
         +'<td class="nw" data-l="Fecha">'+fDL(s.fecha)+'</td><td data-l="Estado">'+vjChip(s)+'</td>'
-        +'<td class="nw" data-l="Camión">'+(cam.patente?'<span class="pat">'+hl(cam.patente)+'</span>':"—")+(ac?'<div class="sub">+ '+hl(ac.patente)+'</div>':"")+'</td>'
+        +'<td class="nw" data-l="Camión">'+(cam.patente?'<span class="pat">'+hl(cam.patente)+'</span>':"—")+modSub(s.camionId)+(ac?'<div class="sub">+ '+hl(ac.patente)+'</div>':"")+'</td>'
         +'<td data-l="Chofer"><b>'+hl(chofT(s.choferId)||"—")+'</b>'+(s.cobradorId?'<div class="sub">cobra '+hl(chofT(s.cobradorId))+'</div>':"")+(ayuT(s)?'<div class="sub">ayuda '+hl(ayuT(s))+'</div>':"")+'</td>'
         +'<td data-l="Controlador">'+(s.controladorId?hl(persT(s.controladorId)):'<span class="mu">—</span>')+'</td>'
-        +'<td class="wrap" data-l="Destino">'+hl(destT(s)||"—")+'</td><td class="nw mono" data-l="Salida → regreso">'+vjHora(s)+'</td>'
+        +'<td class="wrap" data-l="Destino">'+hl(destT(s)||"—")+'</td><td class="num mono" data-l="Lleva">'+(l=>(l.imp!=null?fM(l.imp):"—")+(l.u!=null?'<div class="sub">'+fN(l.u)+' u.</div>':""))(llevaViaje(s))+'</td><td class="nw mono" data-l="Salida → regreso">'+vjHora(s)+'</td>'
         +'<td class="num mono" data-l="Km">'+(vjKm(s)?fN(Math.round(vjKm(s))):"—")+'<div class="sub">'+(s.estado==="Finalizada"&&u.km?({gps:"LoJack",odo:"odómetro",prev:"previstos",mano:"a mano"}[u.k]||""):"previstos")+'</div></td>'
         +'<td class="num mono" data-l="km/L"><b>'+(r?fKml(r):"—")+'</b>'+(combAlertas(s).length?'<div class="sub" style="color:var(--bad);font-weight:700" title="'+esc(combAlertas(s).join(" · "))+'">⚠ revisar</div>':"")+'</td><td class="num mono" data-l="Costo">'+(c.tot?fM(c.tot):"—")+(ncList(s).length?'<div class="sub" title="Notas de crédito de la vuelta">NC '+fM(ncTot(s))+'</div>':"")+'</td>'
         +'<td class="r nw" data-l="">'+vjAcc(s)+'</td></tr>'}).join("")+'</tbody></table></div></section>';
@@ -5664,7 +5668,7 @@ function dispoAviso(id,excl){const d=id&&vehDispo(id,excl);if(!d||d.st==="ok")re
 /** panel «Disponibilidad de la flota»: contadores y lista por estado (inForm = versión plegable para el formulario) */
 function flotaPanel(excl,inForm){const L=flotaDispo(excl),n=k=>L.filter(d=>d.st===k).length;
   const cnt=[["ok","disponible","disponibles"],["viaje","en viaje","en viaje"],["comp","comprometido","comprometidos"],["taller","en taller","en taller"]].map(([k,a,b])=>chip(pl(n(k),a,b),n(k)?DISP[k][1]:"mute")).join(" ");
-  const pat=d=>plate(d.c.patente)+(isAcop(d.c)?' <span class="tag ac">acop.</span>':"");
+  const pat=d=>plate(d.c.patente)+(d.c.modelo?' <small class="mu">'+esc(d.c.modelo)+'</small>':"")+(isAcop(d.c)?' <span class="tag ac">acop.</span>':"");
   const ok=L.filter(d=>d.st==="ok"),no=L.filter(d=>d.st!=="ok");
   const body=(ok.length?'<div class="li" style="display:block"><div class="sub" style="margin-bottom:6px">Disponibles</div><div style="display:flex;flex-wrap:wrap;gap:6px 10px">'+ok.map(d=>'<span title="'+esc((d.c.modelo||d.c.tipo||"")+(d.bad.length?" · "+d.bad.join(", "):""))+'">'+pat(d)+(d.volvio?' <small class="mu">volvió '+esc(d.volvio)+'</small>':"")+(d.bad.length?' <small style="color:var(--bad)">⚠</small>':"")+'</span>').join("")+'</div></div>':"")
     +no.map(d=>'<div class="li"><div class="t">'+pat(d)+(d.det?'<div class="sub" style="font-weight:500">'+esc(d.det)+'</div>':"")+'</div><div class="r">'+chip(d.txt,d.cls)+'</div></div>').join("")
@@ -5677,7 +5681,7 @@ function formCam(c){
     fields:[{k:"patente",label:"Patente",req:true,ph:"AB 123 CD"},{k:"tipo",label:"Tipo",type:"select",blank:false,options:CAM_TIPOS},{k:"estado",label:"Estado",type:"select",blank:false,options:["Disponible","En taller","Baja"]},
       {k:"modelo",label:"Modelo",two:true},{k:"interno",label:"N° interno"},
       {k:"vtvVence",label:"VTV / RTO vence",type:"date"},{k:"seguroVence",label:"Seguro vence",type:"date"},{k:"capKg",label:"Capacidad (kg)",type:"number"},{k:"tanqueL",label:"Tanque de combustible (litros)",type:"number"},{k:"consumoKmL",label:"Consumo (km por litro)",type:"number",help:"De fábrica o promedio de reparto; se usa para estimar el gasoil cuando el viaje no tiene cargas"},
-      {k:"km",label:"Km actual",type:"number",adv:1},{k:"obs",label:"Observaciones",type:"textarea",full:true,adv:1}],
+      {k:"obs",label:"Observaciones del vehículo",type:"textarea",full:true,ph:"Ej.: pierde aceite, cubiertas para cambiar, no sale a ruta…"},{k:"km",label:"Km actual",type:"number",adv:1}],
     save:d=>{d.patente=d.patente.toUpperCase();return write("camiones",c&&c.id,d)},del:c&&(()=>del("camiones",c.id))});
 }
 function formCho(c){
@@ -5800,6 +5804,7 @@ function formSal(s,pre){
   const sid=s&&s.id,fin=pre&&pre.estado==="Finalizada";
   if(v.ayudanteNom&&!v.ayudanteId)v.ayudanteId="_mano";
   if(!s&&!v.choferId&&v.camionId===undefined){}
+  const auto=s?llevaDocs(s):{};
   const pkF={peds:null,err:"",ck:{}};   // pedidos de picking del formulario (RTDB) y tildes
   openForm({title:fin?"Marcar regreso · N° "+nro(s):s?"Orden de carga N° "+nro(s):"Nueva orden de carga",color:"c-log",values:v,meta:metaOf(s),focus:pre&&pre.focus,ok:fin?"Regreso registrado":s?"Orden actualizada":"Orden de carga emitida",
     advOpen:false,advLabel:"Estado, tiempos de carga y observaciones",saveLabel:s?"Guardar":"Emitir orden de carga",
@@ -5815,6 +5820,8 @@ function formSal(s,pre){
       {k:"guiasBox",type:"html",cls:"guiabox"},
       {k:"pkBox",type:"html",cls:"guiabox"},
       {k:"rec",type:"html",cls:"recbox"},
+      {k:"sl",type:"sec",label:"Mercadería que lleva"},
+      {k:"unidLleva",label:"Unidades",type:"number",ph:auto.u!=null?fN(auto.u):"",help:"Vacío = las unidades de las guías. El Excel de preventa no las trae: cargalas acá"},{k:"impLleva",label:"Importe de la mercadería ($)",type:"number",ph:auto.imp!=null?fM(auto.imp):"",help:"Vacío = la suma de las facturas o guías de la hoja"},
       {k:"sd",type:"sec",label:"Carga en depósito"},
       {k:"portonId",label:"Portón de carga",type:"select",blank:"Elegí el portón",options:portOpts},{k:"controladorId",label:"Controlador",type:"select",blank:"Elegí el controlador",options:ctrlOpts,two:true},
             {k:"equipoIds",label:"Cargadores",type:"checks",full:true},
@@ -5859,12 +5866,12 @@ function formSal(s,pre){
       /* disponibilidad: aviso ámbar no bloqueante bajo cada selector + panel plegable; se refresca sola si cambian los datos con el formulario abierto */
       const dispo=(full)=>{if(fin){$("f_flotaBox").hidden=true;return}["camionId","acopladoId"].forEach(k=>{const el=F.elements[k],w=F.querySelector('[data-f="'+k+'"]');if(!el||!w)return;
           if(full&&document.activeElement!==el){const val=el.value;el.innerHTML='<option value="">'+(k==="camionId"?"Elegí la unidad":"Sin acoplado")+'</option>'+opts(camOptsDisp(k==="acopladoId",sid,val||v[k]),val);el.value=val}
-          let a=w.querySelector(".dispw");if(!a){a=document.createElement("div");a.className="dispw";w.appendChild(a)}a.innerHTML=dispoAviso(el.value,sid);
+          let a=w.querySelector(".dispw");if(!a){a=document.createElement("div");a.className="dispw";w.appendChild(a)}a.innerHTML=dispoAviso(el.value,sid)+obsVehAviso(el.value);
           /* botones con las unidades DISPONIBLES de ese tipo (camión o acoplado): tocar una la elige en el selector */
           let ch=w.querySelector(".dispchips");if(!ch){ch=document.createElement("div");ch.className="dispchips";ch.style.cssText="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px;font-size:12.5px";w.appendChild(ch)}
           const libres=S.camiones.filter(c=>c.estado!=="Baja"&&(k==="acopladoId"?isAcop(c):!isAcop(c))).map(c=>vehDispo(c,sid)).filter(d=>d.st==="ok").sort((x,y)=>String(x.c.patente).localeCompare(String(y.c.patente)));
           ch.innerHTML='<span style="font-weight:700;color:var(--ok)">'+(libres.length?"Disponibles ("+libres.length+"):":"Sin "+(k==="acopladoId"?"acoplados":"camiones")+" disponibles ahora")+'</span>'
-            +libres.map(d=>'<button type="button" class="btn sm" data-disp-pick="'+k+'" data-v="'+esc(d.c.id)+'" title="'+esc((d.c.modelo||d.c.tipo||"")+(d.volvio?" · volvió "+d.volvio:"")+(d.bad.length?" · "+d.bad.join(", "):""))+'" style="padding:2px 8px'+(el.value===d.c.id?';background:var(--ok-soft);border-color:var(--ok);color:var(--ok)':'')+'">'+esc(d.c.patente)+(d.bad.length?" ⚠":"")+'</button>').join("")});
+            +libres.map(d=>'<button type="button" class="btn sm" data-disp-pick="'+k+'" data-v="'+esc(d.c.id)+'" title="'+esc((d.c.modelo||d.c.tipo||"")+(d.volvio?" · volvió "+d.volvio:"")+(d.bad.length?" · "+d.bad.join(", "):""))+'" style="padding:2px 8px'+(el.value===d.c.id?';background:var(--ok-soft);border-color:var(--ok);color:var(--ok)':'')+'">'+esc(d.c.patente)+(d.c.modelo?' <small style="font-weight:500">'+esc(d.c.modelo)+'</small>':"")+(d.bad.length?" ⚠":"")+'</button>').join("")});
         /* el panel de disponibilidad arranca abierto; si la persona lo cierra, queda cerrado mientras el formulario está abierto */
         /* 2026-11-12: el panel «Disponibilidad de la flota» ya no va dentro del formulario (quedaba duplicado con los botones de disponibles); sigue en la pantalla de Órdenes de carga */
         const fb=$("f_flotaBox");if(fb){fb.innerHTML="";fb.hidden=true}};
@@ -5878,7 +5885,8 @@ function formSal(s,pre){
       const n=$("fnov");if(n)n.onclick=()=>{closeForm();formNov(null,{salidaId:s.id})};
       licNoteInit(F,s);
     },
-    save:async d=>{delete d.sd;
+    save:async d=>{delete d.sd;delete d.sl;
+      if(d.unidLleva<0||d.impLleva<0){ferr("Las unidades y el importe no pueden ser negativos.");return false}
       if(d.ayudanteId==="_mano"){d.ayudanteNom=String(d.ayudanteNom||"").trim();d.ayudanteId="";if(!d.ayudanteNom){ferr("Escribí el nombre del ayudante o elegí «Sin ayudante».");return false}}else d.ayudanteNom="";
       if(d.ayudanteId&&(d.ayudanteId===d.choferId||d.ayudanteId===d.cobradorId)){ferr("El ayudante no puede ser el mismo que el chofer o el cobrador.");return false}if(d.canal!=="Preventa")d.destinos=expandDest(d.destinos);
       if(!s&&!d.cargaInicio)d.cargaInicio=dtLocal();if(d.cargaInicio&&d.cargaFin&&d.cargaFin<d.cargaInicio){ferr("El fin de la carga no puede ser antes del inicio.");return false}
@@ -6529,6 +6537,153 @@ async function conectarFirebase(){
 function crearDownloads(){return{save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:/\.html?$/i.test(filename)?"text/html;charset=utf-8":/\.csv$/i.test(filename)?"text/csv;charset=utf-8":"application/octet-stream"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}}}
+
+/* ================= 2026-12-23: mercadería que lleva cada viaje, rechazos de preventa y comparación mes a mes ================= */
+let _dxK=null,_dxV=null;
+/** guías y cargas agrupadas por viaje (se rearma solo cuando cambian los datos) */
+function docsIdx(){if(_dxK&&_dxK[0]===S.guias&&_dxK[1]===S.cargas)return _dxV;
+  const por=a=>{const o={};a.forEach(x=>{if(x.salidaId)(o[x.salidaId]=o[x.salidaId]||[]).push(x)});return o};
+  _dxV={g:por(S.guias),c:por(S.cargas)};_dxK=[S.guias,S.cargas];return _dxV}
+/** unidades e importe según los documentos: facturas del Excel (preventa, no trae unidades) o guías (sucursales) */
+function llevaDocs(s){const X=docsIdx(),G=X.g[s.id]||[],pv=s.canal==="Preventa",D=pv?(X.c[s.id]||[]):G;
+  const vivo={u:G.length?sum(G,gUnid)||null:null,imp:(pv?sum(D,c=>c.totalFac):sum(D,gImp))||null,n:D.length+(pv?G.length:0)};
+  /* los documentos viejos no se bajan (tope de registros): ahí vale lo que quedó guardado en el viaje */
+  return s.llevo&&vivo.n<(s.llevo.n||0)&&(TOPE.guias||TOPE.cargas)?s.llevo:vivo}
+/** lo que lleva el viaje: lo cargado a mano en la orden manda; si está vacío, lo de los documentos */
+function llevaViaje(s){const d=llevaDocs(s),uM=hayN(s.unidLleva),iM=hayN(s.impLleva);
+  return{u:uM?Number(s.unidLleva):d.u,imp:iM?Number(s.impLleva):d.imp,uMano:uM,impMano:iM}}
+function llevaT(s){const l=llevaViaje(s);return[l.u!=null?fN(l.u)+" u.":"",l.imp!=null?fM(l.imp):""].filter(Boolean).join(" · ")}
+const llevaChip=s=>{const t=llevaT(s);return t?'<span class="tag" title="Mercadería que lleva el viaje">Lleva <b>'+t+'</b></span>':""};
+const modeloDe=id=>(get("camiones",id)||{}).modelo||"";
+const modSub=id=>modeloDe(id)?'<div class="sub">'+esc(modeloDe(id))+'</div>':"";
+function obsVehAviso(id){const c=id&&get("camiones",id);return c&&String(c.obs||"").trim()?'<div class="sub" style="margin-top:4px;white-space:normal"><b>Observaciones:</b> '+esc(c.obs)+'</div>':""}
+
+/* ---- observación general de la flota ---- */
+const flotaNota=()=>S.config.find(x=>x.id==="flota_notas")||{};
+function flotaNotaHtml(){const n=flotaNota(),t=String(n.txt||"").trim();if(!t&&!canWrite)return"";
+  return'<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-log)"></span>Observaciones de la flota</h2>'+(canWrite?'<button class="btn sm w" data-act="flota-nota">'+IC.edit+(t?"Editar":"Agregar")+'</button>':"")+'</div><div class="pnb" style="white-space:pre-wrap">'+(t?esc(t)+(n.updatedAt?'<div class="sub" style="margin-top:6px">Actualizado el '+fDL(String(n.updatedAt).slice(0,10))+'</div>':""):'<span class="mu">Sin observaciones generales. Las de cada vehículo se cargan en su ficha.</span>')+'</div></section>'}
+GACT["flota-nota"]=()=>{if(!canWrite)return;openForm({title:"Observaciones de la flota",color:"c-log",values:{txt:flotaNota().txt||""},ok:"Observaciones guardadas",
+  fields:[{k:"txt",label:"Observaciones generales",type:"textarea",full:true}],
+  save:d=>C("config").doc("flota_notas").set({txt:d.txt,updatedAt:new Date().toISOString(),updatedBy:uid})})};
+
+/* ---- rechazos de preventa: los marca el chofer en GestiEntrega (facturas «issue»); al cerrar el viaje se pueden cargar a mano ---- */
+const RJ={st:"",L:[],at:0};
+const RJ_MOT={no_money:"Sin dinero",not_authorized:"No autorizado",closed:"Cliente cerrado",damaged:"Mercadería dañada o rechazada por estado",wrong_order:"Pedido equivocado o no solicitado",other:"Otro motivo"};
+const RJ_CADA=10*60e3;
+async function rechCargar(forzar){
+  if(RJ.st==="load"||(!forzar&&RJ.st&&Date.now()-RJ.at<RJ_CADA))return;
+  const antes=RJ.st;if(antes!=="ok")RJ.st="load";RJ.at=Date.now();
+  try{const d=await geDb(),sn=await d.collection("entregas").doc("datos").collection("invoices").where("status","==","issue").get();
+    RJ.L=sn.docs.map(x=>x.data()).filter(f=>Number(f.amount)>0);RJ.st="ok"}
+  catch(e){console.error("Rechazos de GestiEntrega",e);RJ.st="err"}
+  schedule()}
+GACT["rech-retry"]=()=>{rechCargar(true);render()};
+let _rxK=null,_rxV=null;
+/** facturas rechazadas agrupadas por viaje: por la orden con la que se pasaron o, si no la tienen, por el número de factura */
+function rechIdx(){if(_rxK&&_rxK[0]===RJ.L&&_rxK[1]===S.cargas&&_rxK[2]===S.salidas)return _rxV;
+  const dia={};S.salidas.forEach(s=>{if(actSal(s))dia[s.id]=s.fecha});
+  const fac={};S.cargas.forEach(c=>{if(!dia[c.salidaId])return;(c.items||[]).forEach(i=>(i.facturas||[]).forEach(f=>{const k=String(f.id||"").trim().toUpperCase();if(!fac[k]||dia[fac[k]]<dia[c.salidaId])fac[k]=c.salidaId}))});
+  const by={},solas=[];RJ.L.forEach(f=>{const id=dia[f.tmsSalidaId]?f.tmsSalidaId:fac[String(f.invoiceNumber||"").trim().toUpperCase()];if(id)(by[id]=by[id]||[]).push(f);else solas.push(f)});
+  _rxK=[RJ.L,S.cargas,S.salidas];_rxV={by,solas};return _rxV}
+const rechGE=s=>rechIdx().by[s.id]||[];
+const evGE=(f,s)=>({s,fecha:s?s.fecha:String(f.serviceDate||"").slice(0,10),imp:Number(f.amount)||0,u:null,cli:f.clientName||"",mot:RJ_MOT[f.rejectionReason]||f.rejectionReason||"Sin motivo",nro:f.invoiceNumber||"",cho:s?chofT(s.choferId):(f.driverName||""),src:"GestiEntrega"});
+/** rechazos de un viaje: importe a mano > GestiEntrega > notas de crédito; las unidades se cargan siempre a mano */
+function rechViaje(s){const base={s,fecha:s.fecha,u:null,cli:"",nro:"",cho:chofT(s.choferId)},uM=hayN(s.rechUnid)?Number(s.rechUnid):null;let L;
+  if(hayN(s.rechImp))L=Number(s.rechImp)||uM?[Object.assign({},base,{imp:Number(s.rechImp),mot:"Cargado al cerrar el viaje",src:"Cierre del viaje"})]:[];
+  else if(rechGE(s).length)L=rechGE(s).map(f=>evGE(f,s));
+  else L=ncList(s).map(n=>Object.assign({},base,{imp:Number(n.importe)||0,cli:n.cliente||"",mot:n.motivo||"Nota de crédito",nro:n.nro||"",src:"Nota de crédito"}));
+  if(uM){if(!L.length)L=[Object.assign({},base,{imp:0,mot:"Cargado al cerrar el viaje",src:"Cierre del viaje"})];L[0]=Object.assign({},L[0],{u:uM})}
+  return L}
+const viajesCanal=(canal,F)=>viaF(Object.assign({},F,{canal}));
+function rechF(F){const L=viajesCanal("Preventa",F).flatMap(rechViaje);
+  return F.cam||F.cho||F.suc?L:L.concat(rechIdx().solas.map(f=>evGE(f,null)).filter(e=>inP(e.fecha,F)))}
+/** null = todavía no se sabe (GestiEntrega sin leer): nunca se muestra 0 por falta de datos */
+const rechKpi=(F,f)=>{rechCargar();return RJ.st==="ok"&&viajesCanal("Preventa",F).length?f(rechF(F)):null};
+function rechAviso(){rechCargar();
+  if(RJ.st==="err")return'<div class="banner">'+IC.alert+' <span>No se pudieron leer los rechazos de GestiEntrega, así que los importes están incompletos. Revisá que tu cuenta de Google esté conectada.</span> <button class="btn sm" data-act="rech-retry">Reintentar</button></div>';
+  return RJ.st==="load"?'<div class="banner">Leyendo los rechazos de GestiEntrega…</div>':""}
+
+/* ---- totales de un período por canal ---- */
+const kmViaje=s=>Math.round(vjKm(s));
+function cumplCanal(canal,F){const st=(canal==="Preventa"?S.progzon.filter(p=>inP(p.fecha,F)).map(pzStatus):canal==="Sucursales"?S.progsuc.filter(p=>inP(p.fecha,F)).map(progStatus):[]).filter(x=>["ok","curso","no"].includes(x.k));
+  return st.length?st.filter(x=>x.k!=="no").length*100/st.length:null}
+/** los cocientes usan solo los viajes que tienen los dos datos, para no mezclar km sin unidades o sin importe */
+function totCanal(canal,F){const V=viajesCanal(canal,F).map(s=>({km:kmViaje(s),l:llevaViaje(s)})),U=V.filter(x=>x.l.u!=null),I=V.filter(x=>x.l.imp!=null),km=sum(V,x=>x.km),kU=sum(U,x=>x.km),kI=sum(I,x=>x.km),imp=sum(I,x=>x.l.imp),u=sum(U,x=>x.l.u);
+  return{via:V.length,km,kmv:V.length?km/V.length:null,u:U.length?u:null,imp:I.length?imp:null,ukm:kU?u/kU:null,pkm:kI?imp/kI:null,cum:cumplCanal(canal,F),conU:U.length,conI:I.length}}
+function totFlota(F){const V=viaF(F),C=gasConsumo(),G=S.gasoil.filter(g=>inP(g.fecha,F)&&esGasoil(g)),km=sum(V,kmViaje),L=V.map(litReal).filter(Boolean);let k=0,l=0;
+  G.forEach(g=>{const c=C[g.id];if(c){k+=c.km;l+=Number(g.litros)||0}});
+  return{via:V.length,km,kmv:V.length?km/V.length:null,lit:G.length?sum(G,g=>g.litros):null,gas:G.length?sum(G,gasImp):null,kml:l?k/l:null,litV:L.length?sum(L,x=>x):null,conL:L.length,lv:L.length?sum(L,x=>x)/L.length:null}}
+
+/* ---- comparación con el mes anterior ---- */
+const finMes=m=>{const[y,mm]=m.split("-").map(Number);return m+"-"+String(new Date(y,mm,0).getDate()).padStart(2,"0")};
+const mesAnt=m=>{const[y,mm]=m.split("-").map(Number);return mm===1?(y-1)+"-12":y+"-"+String(mm-1).padStart(2,"0")};
+const primerDia=()=>S.salidas.reduce((m,s)=>s.fecha&&(!m||s.fecha<m)?s.fecha:m,"");
+function mesesTMS(){const p=primerDia().slice(0,7),out=[];for(let m=today().slice(0,7);p&&m>=p&&out.length<12;m=mesAnt(m))out.unshift(m);return out}
+/** el mes elegido contra los mismos días del anterior (si el mes está en curso) y contra el anterior completo */
+function mesRangos(){const hoyM=today().slice(0,7),m=mesesTMS().includes(UI.inf.mesA)?UI.inf.mesA:hoyM,a=mesAnt(m),curso=m===hoyM,h=curso?today():finMes(m),ha=curso&&h!==finMes(m)?[a+h.slice(7),finMes(a)].sort()[0]:finMes(a);
+  return{m,a,curso:ha!==finMes(a),A:{desde:m+"-01",hasta:h},B:{desde:a+"-01",hasta:ha},C:{desde:a+"-01",hasta:finMes(a)}}}
+/** período anterior del tablero de KPI: si arranca el día 1 compara mes contra mes; si no, los días anteriores */
+function prevKpi(F){const d=F.desde,h=F.hasta||today();if(!d||!d.endsWith("-01")||h.slice(0,7)!==d.slice(0,7))return prevPer(F);
+  const a=mesAnt(d.slice(0,7)),f=finMes(a);return{desde:a+"-01",hasta:h===finMes(d.slice(0,7))?f:[a+h.slice(7),f].sort()[0]}}
+const M_CANAL=[["Viajes","via","n"],["Km recorridos","km","km"],["Km por viaje","kmv","n"],["Unidades","u","n"],["Importe","imp","$"],["Unidades por km","ukm","d2"],["$ por km","pkm","$"],["Cumplimiento de la programación","cum","%","up"]];
+const M_RECH=[["Rechazos · importe","rImp","$","down"],["Rechazos · % del importe","rPct","%","down"],["Rechazos · unidades","rU","n","down"]];
+const M_FLOTA=[["Viajes","via","n"],["Km recorridos","km","km"],["Km por viaje","kmv","n"],["Litros de gasoil cargados","lit","L"],["Gasto en gasoil","gas","$"],["Consumo de la flota","kml","km/L","up"],["Litros de los viajes","litV","L"],["Litros por viaje","lv","L"]];
+function conRech(t,F){const ok=RJ.st==="ok",L=ok?rechF(F):[],imp=ok?sum(L,e=>e.imp):null,U=L.filter(e=>e.u!=null);
+  return Object.assign(t,{rImp:imp,rPct:ok&&t.imp?imp*100/t.imp:null,rU:U.length?sum(U,e=>e.u):null})}
+function deltaHtml(v,p,dir){if(v==null||p==null||!p)return'<span class="mu">—</span>';const d=(v-p)*100/Math.abs(p),b=dir?(dir==="up"?d>0:d<0):null;
+  return'<span class="kd '+(Math.abs(d)<.5||b===null?"":b?"up":"dn")+'">'+(d>0?"▲":d<0?"▼":"■")+" "+Math.abs(d).toLocaleString("es-AR",{maximumFractionDigits:0})+' %</span>'}
+function mesPanel(t,color,met,calc){const R=mesRangos(),a=calc(R.A),b=calc(R.B),c=R.curso?calc(R.C):null,al=x=>mesL(x.desde.slice(0,7))+(R.curso?" al "+x.hasta.slice(8):"");
+  return'<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var('+color+')"></span>'+esc(t)+'</h2></div><div class="tw"><table class="wide mescmp" style="min-width:520px"><thead><tr><th>Indicador</th><th class="num">'+esc(al(R.A))+'</th><th class="num">'+esc(al(R.B))+'</th><th class="num">Cambio</th>'+(c?'<th class="num">'+esc(mesL(R.a))+' completo</th>':"")+'</tr></thead><tbody>'
+    +met.map(([l,k,u,dir])=>'<tr><td>'+esc(l)+'</td><td class="num mono nw" style="white-space:nowrap"><b>'+esc(kFmt(a[k],u))+'</b></td><td class="num mono" style="white-space:nowrap">'+esc(kFmt(b[k],u))+'</td><td class="num">'+deltaHtml(a[k],b[k],dir)+'</td>'+(c?'<td class="num mono" style="white-space:nowrap">'+esc(kFmt(c[k],u))+'</td>':"")+'</tr>').join("")+'</tbody></table></div></section>'}
+function mesBarra(){const R=mesRangos(),p=primerDia();
+  return'<div class="flt"><label>Mes <select id="if_mes" data-ui="inf.mesA">'+opts(mesesTMS().slice().reverse().map(m=>[m,mesL(m)]),R.m)+'</select></label>'+(R.curso?'<span class="mu">El mes está en curso: se compara con los mismos días de '+esc(mesL(R.a))+'.</span>':"")+'</div>'
+    +(p>R.B.desde?'<div class="banner">'+IC.alert+' <span>El TMS tiene datos desde el '+fDL(p)+': '+esc(mesL(R.a))+' está incompleto y la comparación no es pareja.</span></div>':"")}
+const dosCol=h=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:14px;align-items:start">'+h+'</div>';
+/** cuántos viajes tienen el dato, para saber cuánto confiar en el total */
+const faltaTxt=(t,canal)=>t.via&&(t.conU<t.via||t.conI<t.via)?canal+": "+t.conI+" de "+t.via+" viajes con importe y "+t.conU+" con unidades":"";
+
+INF.push(
+ {id:"mensual",cat:"General",t:"Mes a mes: preventa y sucursales",d:"Viajes, km, unidades, importe y cumplimiento de cada mes, preventa por un lado y sucursales por otro",ill:"chart",f:["canal"],meses:1,
+  pre(F){const R=mesRangos(),cs=["Preventa","Sucursales"].filter(c=>!F.canal||c===F.canal),av=[R.A,R.C].flatMap(x=>cs.map(c=>{const t=faltaTxt(totCanal(c,x),c);return t?t+" ("+mesL(x.desde.slice(0,7))+")":""})).filter(Boolean);
+   return mesBarra()+(cs.includes("Preventa")?rechAviso():"")+dosCol(cs.map(c=>c==="Preventa"?mesPanel(c,"--c-prog",M_CANAL.concat(M_RECH),x=>conRech(totCanal(c,x),x)):mesPanel(c,"--c-log",M_CANAL,x=>totCanal(c,x))).join(""))
+    +(av.length?'<p class="mu">'+esc(av.join(" · "))+'. El Excel de preventa no trae unidades: se cargan en la orden de carga.</p>':"")},
+  run(F){const cs=["Preventa","Sucursales"].filter(c=>!F.canal||c===F.canal);
+   const rows=mesesTMS().flatMap(m=>cs.map(c=>{const P1={desde:m+"-01",hasta:finMes(m)},t=totCanal(c,P1);return Object.assign(t,{mes:mesL(m),canal:c,lab:mesL(m)+" · "+c,kmv:t.kmv==null?null:Math.round(t.kmv)})}));
+   return{kpis:cs.flatMap(c=>{const a=rows.filter(r=>r.canal===c);return[["Viajes "+c.toLowerCase(),fN(sum(a,r=>r.via))],["Km "+c.toLowerCase(),fN(sum(a,r=>r.km))]]}),
+    cols:[["Mes","mes","t"],["Canal","canal","t"],["Viajes","via","n"],["Km recorridos","km","km"],["Km por viaje","kmv","n"],["Unidades","u","n"],["Importe","imp","m"],["Unidades por km","ukm","d2"],["$ por km","pkm","m"],["% cumplido","cum","d1"],["Viajes con importe","conI","n"]],rows,chart:{lab:"lab",val:"via",t:"Viajes por mes",noSort:true}}}},
+ {id:"flotames",cat:"Gasoil",t:"Flota mes a mes",d:"Consumo de la flota, litros, viajes y kilómetros de cada mes, comparados con el anterior",ill:"fuel",f:[],meses:1,
+  pre(){const t=totFlota(mesRangos().A);return mesBarra()+mesPanel("Flota","--c-viaje",M_FLOTA,totFlota)+(t.conL<t.via?'<p class="mu">'+t.conL+' de '+t.via+' viajes tienen litros asignados: «Litros de los viajes» y «Litros por viaje» salen solo de esos.</p>':"")},
+  run(){const rows=mesesTMS().map(m=>Object.assign(totFlota({desde:m+"-01",hasta:finMes(m)}),{mes:mesL(m)})).map(r=>Object.assign(r,{kmv:r.kmv==null?null:Math.round(r.kmv)}));
+   return{kpis:[["Viajes",fN(sum(rows,r=>r.via))],["Km recorridos",fN(sum(rows,r=>r.km))],["Litros cargados",fL(sum(rows,r=>r.lit))],["Gasto en gasoil",fM(sum(rows,r=>r.gas))]],
+    cols:[["Mes","mes","t"],["Viajes","via","n"],["Km recorridos","km","km"],["Km por viaje","kmv","n"],["Litros cargados","lit","n"],["Gasto en gasoil","gas","m"],["km/L","kml","d2"],["Litros de los viajes","litV","n"],["Viajes con litros","conL","n"]],rows,chart:{lab:"mes",val:"km",t:"Km recorridos por mes",noSort:true}}}},
+ {id:"rechazos",cat:"Preventa",t:"Rechazos de preventa",d:"Cuánto volvió sin entregar, en plata y en unidades: por mes, viaje, motivo, cliente o chofer",ill:"alert",f:["cam","cho"],
+  grp:[["mes","Por mes"],["viaje","Por viaje"],["motivo","Por motivo"],["cliente","Por cliente"],["chofer","Por chofer"],["detalle","Uno por uno"]],
+  pre:()=>rechAviso(),
+  run(F){rechCargar();const L=rechF(F),V=viajesCanal("Preventa",F),imp=sum(L,e=>e.imp),lleva=sum(V,s=>llevaViaje(s).imp),U=L.filter(e=>e.u!=null),g=F.grp||"mes";
+   const kpis=[["Importe rechazado",RJ.st==="ok"||imp?fM(imp):"—"],["% de lo que salió",RJ.st==="ok"&&lleva?kFmt(imp*100/lleva,"%"):"—"],["Unidades rechazadas",U.length?fN(sum(U,e=>e.u)):"—"],["Viajes con rechazos",new Set(L.filter(e=>e.s).map(e=>e.s.id)).size+" de "+V.length]];
+   if(g==="detalle")return{kpis,cols:[["Fecha","f","t"],["Orden","o","t"],["Chofer","cho","t"],["Cliente","cli","t"],["Factura / NC","nro","t"],["Motivo","mot","t"],["Importe","imp","m"],["Unidades","u","n"],["Origen","src","t"]],rows:L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(e=>Object.assign({},e,{f:fDL(e.fecha),o:e.s?nro(e.s):"sin orden"}))};
+   const K={mes:e=>e.fecha.slice(0,7),viaje:e=>e.s?e.s.id:"",motivo:e=>e.mot,cliente:e=>e.cli||"(sin cliente)",chofer:e=>e.cho||"(sin chofer)"}[g];
+   const N={mes:k=>mesL(k),viaje:k=>{const s=get("salidas",k);return s?"N° "+nro(s)+" · "+fDL(s.fecha)+" · "+destT(s):"Sin orden en el TMS"}}[g]||(k=>k);
+   const by=groupBy(L,K),sal=g==="mes"?groupBy(V,s=>s.fecha.slice(0,7)):g==="viaje"?groupBy(V,s=>s.id):g==="chofer"?groupBy(V,s=>chofT(s.choferId)||"(sin chofer)"):null;
+   const rows=Object.keys(by).map(k=>{const a=by[k],u=a.filter(e=>e.u!=null),l=sal?sum(sal[k]||[],s=>llevaViaje(s).imp):0,i=sum(a,e=>e.imp);return{k,n:N(k),c:a.length,imp:i,u:u.length?sum(u,e=>e.u):null,p:l?i*100/l:null}}).sort((a,b)=>g==="mes"?a.k.localeCompare(b.k):b.imp-a.imp);
+   return{kpis,cols:[[{mes:"Mes",viaje:"Viaje",motivo:"Motivo",cliente:"Cliente",chofer:"Chofer"}[g],"n","t"],["Rechazos","c","n"],["Importe","imp","m"],["Unidades","u","n"]].concat(sal?[["% de lo que salió","p","d1"]]:[]),rows,chart:{lab:"n",val:"imp",t:"Importe rechazado",noSort:g==="mes"}}}});
+
+/* ---- KPI: preventa y sucursales por separado ---- */
+(()=>{const kC=(id,canal)=>[
+   {id:"cumpl_"+id,a:canal,t:"Cumplimiento de la programación",u:"%",dir:"up",meta:95,h:"Envíos programados que salieron",calc:F=>cumplCanal(canal,F)},
+   {id:"via_"+id,a:canal,t:"Viajes",u:"n",h:"Viajes que salieron",calc:F=>viajesCanal(canal,F).length},
+   {id:"km_"+id,a:canal,t:"Km recorridos",u:"km",h:"LoJack, odómetro o previstos",calc:F=>totCanal(canal,F).km},
+   {id:"kmv_"+id,a:canal,t:"Km por viaje",u:"n",h:"Km recorridos ÷ viajes",calc:F=>totCanal(canal,F).kmv},
+   {id:"uni_"+id,a:canal,t:"Unidades cargadas",u:"n",h:canal==="Preventa"?"Las que se cargan en la orden":"Unidades de las guías",calc:F=>totCanal(canal,F).u},
+   {id:"imp_"+id,a:canal,t:"Importe cargado",u:"$",h:canal==="Preventa"?"Facturas que salieron":"Guías que salieron",calc:F=>totCanal(canal,F).imp}].map(k=>Object.assign(k,{t:k.t+" · "+canal.toLowerCase()}));
+  const saca=new Set(["cumpl","ordenes","km","rech"]),quedan=KPIS.filter(k=>!saca.has(k.id)).map(k=>k.id==="guias3"?Object.assign({},k,{a:"Sucursales"}):k);
+  const rech=[{id:"rech",a:"Preventa",t:"Rechazos de preventa · % del importe",u:"%",dir:"down",meta:3,h:"Importe rechazado sobre el que salió",calc:F=>rechKpi(F,L=>{const l=totCanal("Preventa",F).imp;return l?sum(L,e=>e.imp)*100/l:null})},
+   {id:"rech_imp",a:"Preventa",t:"Rechazos de preventa · importe",u:"$",dir:"down",h:"Facturas rechazadas",calc:F=>rechKpi(F,L=>sum(L,e=>e.imp))},
+   {id:"rech_uni",a:"Preventa",t:"Rechazos de preventa · unidades",u:"n",dir:"down",h:"Se cargan al cerrar el viaje",calc:F=>rechKpi(F,L=>{const U=L.filter(e=>e.u!=null);return U.length?sum(U,e=>e.u):null})}];
+  const flota=[{id:"lv",a:"Gasoil",t:"Litros por viaje",u:"L",dir:"down",h:"Solo viajes con litros asignados",calc:F=>totFlota(F).lv}];
+  KPIS.splice(0,KPIS.length,...kC("pv","Preventa"),...rech,...kC("sc","Sucursales"),...quedan,...flota);
+  /* que las áreas salgan juntas y en orden */
+  const ord=["Preventa","Sucursales"];KPIS.sort((a,b)=>(ord.indexOf(a.a)+1||9)-(ord.indexOf(b.a)+1||9))})();
 
 /* ================= arranque ================= */
 (async()=>{
