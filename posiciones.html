@@ -274,6 +274,11 @@ function agregarPos(l) {
   guardarPos(l, p, ult ? v[ult] : DEPS[depDe(l)].niv);   // copia los niveles de la última
   setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 80);
 }
+/* 2026-12-26: posición que falta en el medio del pasillo (ej.: T15 no existe en el WMS) → copia los niveles de la anterior */
+function agregarFalta(l, p) {
+  const v = vigentes(l), ant = Object.keys(v).map(Number).filter(x => x < p);
+  guardarPos(l, p, ant.length ? v[Math.max(...ant)] : DEPS[depDe(l)].niv);
+}
 function quitarPos(l, p) {
   if (!confirm("¿Quitar la posición " + p + " del pasillo " + l + "? (" + (vigentes(l)[p] || "").length + " niveles)")) return;
   guardarPos(l, p, "");
@@ -300,13 +305,15 @@ function pintar() {
 function pintarPasillo() {
   const l = ST.pas, v = vigentes(l), b = BASE[l] || {}, c = cuenta(l), d = cambiosPasillo(l), wms = DEPS[depDe(l)].wms;
   $("dato").textContent = DEPS[depDe(l)].nom + " · pasillo " + l;
-  const todas = [...new Set(Object.keys(v).concat(Object.keys(b)).map(Number))].sort((x, y) => x - y);
+  const conDato = [...new Set(Object.keys(v).concat(Object.keys(b)).map(Number))].sort((x, y) => x - y);
+  const todas = conDato.length ? Array.from({ length: conDato[conDato.length - 1] - conDato[0] + 1 }, (_, i) => conDato[0] + i) : [];
   let h = '<div class="tot"><div><b>' + l + '</b><span>pasillo</span></div><div><b>' + c.pos + '</b><span>posiciones</span></div><div><b>' + c.ubic + '</b><span>ubicaciones'
     + (d.mas || d.menos ? '<br><span style="color:var(--ok-t)">+' + d.mas + '</span> <span style="color:var(--rojo-t)">−' + d.menos + '</span>' : "") + '</span></div></div>';
   if (c.pos) h += '<button class="btn sec" data-act="etiquetas">🖨 Imprimir etiquetas</button>';
   if (!todas.length) h += '<div class="card"><p>Este pasillo todavía no tiene posiciones. Tocá <b>＋ Agregar posición</b> abajo.</p></div>';
   h += todas.map(p => {
     const niv = v[p], orig = b[p] || "", guard = ST.guardando[l + "p" + z2(p)];
+    if (!niv && !orig) return '<div class="fila quitada"><div class="n"><b>' + p + '</b><span>no está cargada</span></div><button class="volver" data-act="falta" data-p="' + p + '"' + (guard ? " disabled" : "") + '>＋ Agregar la ' + p + '</button></div>';
     if (!niv) return '<div class="fila quitada"><div class="n"><b>' + p + '</b><span>quitada</span></div><button class="volver" data-act="volver" data-p="' + p + '"' + (guard ? " disabled" : "") + '>Volver a poner' + (orig ? " (" + orig.length + " niveles)" : "") + '</button></div>';
     return '<div class="fila' + (orig ? "" : " nueva") + '"><div class="n"><b>' + p + '</b><span>' + niv.length + (niv.length === 1 ? " nivel" : " niveles") + (orig ? "" : " · nueva") + '</span></div><div class="niv">'
       + NIVELES.map(n => { const on = niv.includes(n), o = orig.includes(n); return '<button data-act="niv" data-p="' + p + '" data-n="' + n + '" class="' + (on ? "on" : "") + (on && orig && !o ? " mas" : "") + (!on && o ? " menos" : "") + '" aria-pressed="' + on + '" aria-label="Nivel ' + n + '"' + (guard ? " disabled" : "") + '>N' + n + '</button>'; }).join("")
@@ -446,6 +453,7 @@ document.addEventListener("click", e => {
   if (a === "niv") return tocarNivel(ST.pas, p, t.dataset.n);
   if (a === "quitar") return quitarPos(ST.pas, p);
   if (a === "volver") return guardarPos(ST.pas, p, (BASE[ST.pas] || {})[p] || DEPS[depDe(ST.pas)].niv);
+  if (a === "falta") return agregarFalta(ST.pas, p);
   if (a === "agregar") return agregarPos(ST.pas);
   if (a === "quitar-ult") return quitarUltima(ST.pas);
   if (a === "nuevo-pas") return hojaNuevoPasillo();
