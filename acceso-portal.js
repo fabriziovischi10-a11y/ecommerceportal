@@ -20,6 +20,7 @@
   var nombreApp = function (id) { var a = APPS.filter(function (x) { return x[0] === id; })[0]; return a ? a[1] : id; };
 
   var app; try { app = firebase.app("torre"); } catch (e) { app = firebase.initializeApp(CFG, "torre"); }
+  try{ if(firebase.appCheck && !app.__ac){ app.__ac=1; app.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"), true); } }catch(e){}
   var auth = app.auth();
   var fs = null;
   /* ---------- 2026-11-26 · Seguridad pasos 2 y 3: otros proyectos Firebase ----------
