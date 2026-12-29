@@ -45,7 +45,6 @@ const marcarIndice=()=>{idxSucio=true;clearTimeout(idxTimer);idxTimer=setTimeout
 
 async function conectar(){
   firebase.initializeApp(firebaseConfig);
-try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
   await firebase.auth().signInAnonymously();
   const app=firebase.app();
   const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:"default"});
