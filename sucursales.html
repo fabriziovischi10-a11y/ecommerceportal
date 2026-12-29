@@ -180,7 +180,6 @@ function dbFirestore(){
   let fsP = null;
   const fs = () => fsP || (fsP = (async () => {
     if (!firebase.apps.some(a => a.name === "[DEFAULT]")) firebase.initializeApp(CFG);
-try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
     await firebase.auth().signInAnonymously();          // acceso-portal.js lo cambia por la sesión de Google de la Torre
     const app = firebase.app(), modular = app._delegate.container.getProvider("firestore").getImmediate({identifier:"default"});
     const f = new firebase.firestore.Firestore(app, modular);
