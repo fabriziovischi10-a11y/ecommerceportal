@@ -792,6 +792,8 @@ table.vjt td.num{white-space:nowrap}
   .lc .m{grid-column:2;grid-row:2}
   .lc .a{grid-column:1 / -1;grid-row:3}
   .savebar{top:calc(110px + env(safe-area-inset-top,0px))}
+  /* el boton flotante del Escritorio tapaba Cancelar al fondo de un modal: se oculta mientras hay un modal abierto */
+  body:has(.ov) #btn-escritorio{display:none!important}
 }
 </style>
 <style id="familia-portal">
