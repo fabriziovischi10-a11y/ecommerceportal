@@ -7,6 +7,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="premio"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -422,6 +423,7 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
   async function conectarFirebase(){
     if(typeof firebase==="undefined") return null;
     if(!firebase.apps.some(function(a){return a.name==="[DEFAULT]"})) firebase.initializeApp(firebaseConfig);
+    try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
     await firebase.auth().signInAnonymously();
     const app=firebase.app();
     const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:FIRESTORE_DATABASE_ID});
