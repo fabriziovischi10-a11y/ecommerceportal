@@ -11,7 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="sucursales"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=9" data-app="sucursales"></script>
 <!--
   Entregas a Sucursales (2026-12-16), pensada para el CELULAR del chofer. Entra con la cuenta de Google de la Torre (la compartida del
   sector) y elige su nombre. Ve sus viajes de Sucursales del día (los crea el TMS) con las guías de cada sucursal y marca, con hora y GPS:
@@ -179,6 +180,7 @@ function dbFirestore(){
   let fsP = null;
   const fs = () => fsP || (fsP = (async () => {
     if (!firebase.apps.some(a => a.name === "[DEFAULT]")) firebase.initializeApp(CFG);
+try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
     await firebase.auth().signInAnonymously();          // acceso-portal.js lo cambia por la sesión de Google de la Torre
     const app = firebase.app(), modular = app._delegate.container.getProvider("firestore").getImmediate({identifier:"default"});
     const f = new firebase.firestore.Firestore(app, modular);
