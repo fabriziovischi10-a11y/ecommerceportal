@@ -25,8 +25,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-storage-compat.js"></script>
-<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="ecommerce"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=9" data-app="ecommerce"></script>
 </head>
 <body>
 <div id="root"></div>
@@ -861,6 +862,7 @@ function useDb() {
       try {
         if (!firebase.apps.some(function(a){return a.name==="[DEFAULT]"})) {
           firebase.initializeApp(firebaseConfig);
+try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
         }
         await firebase.auth().signInAnonymously();
         // La base de Firestore de este proyecto se llama "default" (sin paréntesis),
