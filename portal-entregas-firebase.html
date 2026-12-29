@@ -862,7 +862,6 @@ function useDb() {
       try {
         if (!firebase.apps.some(function(a){return a.name==="[DEFAULT]"})) {
           firebase.initializeApp(firebaseConfig);
-try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
         }
         await firebase.auth().signInAnonymously();
         // La base de Firestore de este proyecto se llama "default" (sin paréntesis),
