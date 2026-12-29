@@ -7,7 +7,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=8" data-app="tms" data-conecta="logistica,entregas"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
+<script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=9" data-app="tms" data-conecta="logistica,entregas"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/proveedores-portal.js?v=1"></script>
 <style>
 /* logo original de Portal: letras azules sobre fondo claro, letras blancas en modo oscuro */
@@ -298,6 +299,13 @@ td.wrap{max-width:320px;overflow-wrap:anywhere}
 .lc .a{grid-row:span 2;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .lc.e-Programada{--lc:var(--vio)} .lc.e-Cargada{--lc:var(--warn)} .lc.e-EnRuta{--lc:var(--info)} .lc.e-Finalizada{--lc:var(--ok)} .lc.e-Anulada{--lc:var(--mute)}
 .lc.anul{opacity:.55} .lc.anul .t{text-decoration:line-through}
+/* fix 2026-12-29: tarjetas con muchas acciones (hoja en curso) — acciones a su propia fila, el texto no se aplasta */
+.lc:has(.a > :nth-child(4)){grid-template-columns:auto minmax(0,1fr)}
+.lc:has(.a > :nth-child(4)) .ic{grid-column:1;grid-row:1 / span 2}
+.lc:has(.a > :nth-child(4)) .t{grid-column:2;grid-row:1}
+.lc:has(.a > :nth-child(4)) .m{grid-column:2;grid-row:2}
+.lc:has(.a > :nth-child(4)) .fechas{grid-column:2/-1}
+.lc:has(.a > :nth-child(4)) .a{grid-column:1 / -1;grid-row:auto;justify-content:flex-start;margin-top:2px}
 @media (max-width:640px){.lc{grid-template-columns:auto minmax(0,1fr)}.lc .a{grid-column:1/-1;grid-row:auto;justify-content:flex-start;padding-top:8px;border-top:1px solid var(--line);margin-top:6px}}
 .emptycard{background:var(--panel);border:2px dashed var(--line-2);border-radius:18px;padding:34px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--muted)}
 .emptycard b{color:var(--ink);font-size:16px}
@@ -6520,7 +6528,8 @@ function envolverCol(col){return{
   orderBy:(...a)=>col.orderBy(...a),limit:n=>col.limit(n),where:(...a)=>col.where(...a),onSnapshot:(...a)=>col.onSnapshot(...a),get:()=>col.get(),
   add:d=>col.add(d)}}
 async function conectarFirebase(){
-  if(!firebase.apps.some(function(a){return a.name==="[DEFAULT]"}))firebase.initializeApp(firebaseConfig);
+  if(!firebase.apps.some(function(a){return a.name==="[DEFAULT]"}))firebase.initializeApp(firebaseConfig)
+try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){};
   await firebase.auth().signInAnonymously();
   const app=firebase.app();
   const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:FIRESTORE_DATABASE_ID});
