@@ -423,7 +423,6 @@ nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accen
   async function conectarFirebase(){
     if(typeof firebase==="undefined") return null;
     if(!firebase.apps.some(function(a){return a.name==="[DEFAULT]"})) firebase.initializeApp(firebaseConfig);
-    try{if(firebase.appCheck&&!firebase.app().__ac){firebase.app().__ac=1;firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lcf7FMuAAAAAPkIaKNJhhJRisZQ4Sq5K64ohPVC"),true);}}catch(e){}
     await firebase.auth().signInAnonymously();
     const app=firebase.app();
     const modular=app._delegate.container.getProvider("firestore").getImmediate({identifier:FIRESTORE_DATABASE_ID});
