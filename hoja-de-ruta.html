@@ -383,6 +383,16 @@ td.wrap{max-width:320px;overflow-wrap:anywhere}
 .caja small{display:block;font-size:12px;font-weight:700;color:var(--muted)}
 .caja b{font-family:var(--f-disp);font-size:22px}
 @media (max-width:700px){.caja{grid-template-columns:repeat(2,minmax(0,1fr))}.caja>div:nth-child(3){border-left:0}.caja>div:nth-child(n+3){border-top:1px solid var(--line)}}
+.gx{background:var(--panel);color:var(--ink);border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.gx-h{display:flex;align-items:center;gap:12px;padding:14px 18px;background:var(--bad-soft)}
+.gx-h h2{margin:0;font-size:18px;color:var(--ink)}.gx-h p{margin:2px 0 0;font-size:13px;color:var(--ink)}
+.gx-i{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 45%,transparent)}
+.gx-t{margin-left:auto;text-align:right}.gx-t b{display:block;font-size:18px;color:var(--bad)}.gx-t span{font-size:13px}
+.gx ul{list-style:none;margin:0;padding:0}.gx li{border-top:1px solid var(--line)}
+.gx li button{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,1fr) auto;gap:4px 16px;align-items:center;width:100%;min-height:60px;padding:10px 18px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.gx li button:hover{background:var(--panel-2)}.gx li button:focus-visible{outline:2px solid var(--bad);outline-offset:-3px}
+.gx small{display:block;font-size:13px;color:var(--muted);font-weight:400}.gx-p{color:var(--bad)}.gx-p b{font-size:20px}.gx-v{font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:760px){.gx-h{flex-wrap:wrap}.gx-h>div:nth-child(2){flex:1;min-width:0}.gx-t{margin:0;width:100%;text-align:left;display:flex;gap:8px;align-items:baseline}.gx li button{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 18px}.gx-v{grid-column:1/-1}}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
 .kpi{padding:14px 18px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
 .kpi:first-child{border-left:0}
@@ -3121,12 +3131,14 @@ function gasPorCamion(list,C){const by={};list.forEach(g=>{const k=g.camionId||(
     const last=a.slice().sort((x,y)=>String(y.fecha+(y.hora||"")).localeCompare(String(x.fecha+(x.hora||""))))[0];const id=k.startsWith("?")?null:k;
     return{k,id,lit:a.reduce((t,g)=>t+(Number(g.litros)||0),0),imp:a.reduce((t,g)=>t+gasImp(g),0),n:a.length,km,kml:l?km/l:null,prom:id?camKml(id,C):null,last,viajes:new Set(a.map(g=>(gasSal(g)||{}).id).filter(Boolean)).size}}).sort((a,b)=>b.lit-a.lit)}
 /* 2026-12-22 (pedido del usuario): las alertas de combustible se muestran en Gasoil, ya no en Viajes */
-function alertasCombustibleHTML(){let h='';
-  const CA=S.camiones.filter(c=>c.estado!=="Baja").flatMap(c=>camAlertas(c.id).map(t=>({c,t})));
-   const AL=S.salidas.filter(s=>s.fecha>=addD(today(),-30)&&combAlertas(s).length).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
-   if(CA.length||AL.length)h+='<div class="banner" style="background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)">'+IC.alert+' <span><b>Alertas de combustible</b> · '
-     +CA.map(x=>'<a href="#" data-act="edit-cam" data-id="'+x.c.id+'">'+esc(x.t)+'</a>').concat(AL.slice(0,8).map(s=>'<a href="#" data-act="informe" data-id="'+s.id+'">N° '+nro(s)+' '+esc(camLbl(s.camionId))+'</a>: '+esc(combAlertas(s)[0]))).join(" · ")+'</span></div>'
-  return h}
+function alertasCombustibleHTML(){
+  const L=S.camiones.filter(c=>c.estado!=="Baja").map(c=>camExceso(c.id)).filter(Boolean).sort((a,b)=>b.litros-a.litros);if(!L.length)return"";
+  const precio=Number(gasCfg().precio)||0,tot=L.reduce((t,x)=>t+x.litros,0),lts=n=>fN(Math.round(n))+" L";
+  return'<section class="gx" aria-label="Camiones que gastan gasoil de más"><div class="gx-h"><span class="gx-i">'+IC.alert+'</span><div><h2>'+pl(L.length,"camión gasta","camiones gastan")+' gasoil de más</h2><p>Últimos 30 días, contra el consumo normal de cada camión</p></div>'
+    +'<div class="gx-t"><b>'+lts(tot)+' de más</b>'+(precio?'<span>unos '+fM(tot*precio)+'</span>':"")+'</div></div>'
+    +'<ul>'+L.map(x=>'<li><button type="button" data-act="gas-ficha" data-v="'+esc(x.c.id)+'"><span class="gx-c">'+plate(x.c.patente)+'<small>'+esc(camMod(x.c.id))+'</small></span>'
+      +'<span class="gx-p"><b>'+x.pct+'%</b> de más</span><span class="gx-k">Rinde <b>'+fKml(x.kml)+'</b> km/L<small>lo normal es '+fKml(x.ref)+'</small></span>'
+      +'<span class="gx-l">'+lts(x.litros)+' de más'+(precio?'<small>unos '+fM(x.litros*precio)+'</small>':"")+'</span><span class="gx-v">Ver cargas</span></button></li>').join("")+'</ul></section>'}
 VIEWS.gasoil=function(){
   const F=UI.gas,C=gasConsumo(),list=gasPeriodo(),st=gasStock(),cf=gasCfg();
   const lG=list.filter(esGasoil),otr=list.filter(g=>!esGasoil(g)),lit=lG.reduce((t,g)=>t+(Number(g.litros)||0),0),imp=lG.reduce((t,g)=>t+gasImp(g),0);let kmT=0,lT=0;list.forEach(g=>{const c=C[g.id];if(c){kmT+=c.km;lT+=Number(g.litros)||0}});
@@ -5259,11 +5271,10 @@ let _ccSrc=null,_ccRes=null;
 function camConsumo30(camId){if(_ccSrc!==S.gasoil){_ccSrc=S.gasoil;_ccRes=null}
   if(!_ccRes){const C=gasConsumo(),d0=addD(today(),-30),o={};S.gasoil.forEach(g=>{const c=C[g.id];if(c&&g.fecha>=d0){const x=o[g.camionId]=o[g.camionId]||{km:0,l:0,n:0};x.km+=c.km;x.l+=Number(g.litros)||0;x.n++}});_ccRes=o}
   const x=_ccRes[camId];return x&&x.l&&x.km>=300&&x.n>=2?Object.assign({kml:x.km/x.l},x):null}
-/** alerta de consumo del camión: medido muy por encima (o raro de tan bajo) del normal cargado en Flota › Consumo */
-function camAlertas(camId){const c=get("camiones",camId)||{},ref=Number(c.consumoKmL),m=camConsumo30(camId);if(!ref||!m)return[];
-  if(m.kml<ref*0.8)return["consumo en exceso de "+(c.patente||"")+": "+fKml(m.kml)+" km/L en los últimos 30 días contra "+fKml(ref)+" km/L normal ("+Math.round((ref/m.kml-1)*100)+"% más gasoil)"];
-  if(m.kml>ref*1.5)return["consumo raro de "+(c.patente||"")+": "+fKml(m.kml)+" km/L contra "+fKml(ref)+" km/L normal (¿faltan cargas de gasoil o el odómetro está mal cargado?)"];
-  return[]}
+/** consumo de MÁS del camión en 30 días contra el normal cargado en Flota › Consumo (pedido del usuario 2026-12-31: si gasta de menos no se avisa) */
+function camExceso(camId){const c=get("camiones",camId)||{},ref=Number(c.consumoKmL),m=camConsumo30(camId);if(!ref||!m||m.kml>=ref*0.8)return null;
+  return{c,ref,kml:m.kml,pct:Math.round((ref/m.kml-1)*100),litros:m.l-m.km/ref}}
+function camAlertas(camId){const x=camExceso(camId);return x?["gasta "+x.pct+"% de gasoil de más: rinde "+fKml(x.kml)+" km/L y lo normal es "+fKml(x.ref)+" (últimos 30 días)"]:[]}
 /** alertas de un viaje: volvió con más litros que la capacidad del tanque */
 function combAlertas(s){const c=get("camiones",s.camionId)||{},A=[],t=Number(c.tanqueL);
   if(s.litrosRegreso!=null&&t&&Number(s.litrosRegreso)>t)A.push("volvió con "+fL(s.litrosRegreso)+", más que la capacidad del tanque ("+fN(t)+" L)");
