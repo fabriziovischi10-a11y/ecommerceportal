@@ -3099,10 +3099,21 @@ function LogisticaPanel({ db, choferes, vehiculos, deposito, setDeposito, zonas,
   );
 }
 
+/** Facturas de la zona que entran en el cierre de fechaDia. Al cerrar un día anterior quedan afuera las que se cargaron después
+    (la carga automática de la mañana entra antes de que cierren el día de ayer: el 31/12/2026 se archivaron 12 por eso). */
+function facturasDelCierre(facturas, zonaId, fechaDia, hoy) {
+  const deZona = facturas.filter((f) => f.zonaId === zonaId);
+  const esPosterior = (f) => fechaDia < hoy && (f.fechaCarga || "") > fechaDia;
+  return { delDia: deZona.filter((f) => !esPosterior(f)), posteriores: deZona.filter(esPosterior) };
+}
+/** fechaCarga se guarda en hora UTC, por eso se compara contra el día UTC. */
+const esNuevaDeHoy = (f) => f.fechaCarga === new Date().toISOString().slice(0, 10);
+
 function ResumenDiaTab({ db, choferes, zonas, setZonas, facturas, setFacturas }) {
   const [confirmandoCierre, setConfirmandoCierre] = useState(false);
   const [cerrando, setCerrando] = useState(false);
   const [cerrado, setCerrado] = useState(null);
+  const [errorCierre, setErrorCierre] = useState("");
   const [ubicaciones, setUbicaciones] = useState({});
   // Fecha con la que se guarda el cierre: arranca en hoy, pero se puede cambiar antes de cerrar.
   const [fechaDia, setFechaDia] = useState(fechaLocalHoy());
@@ -3122,7 +3133,7 @@ function ResumenDiaTab({ db, choferes, zonas, setZonas, facturas, setFacturas })
   }, [db]);
 
   const zona = zonas[0];
-  const facturasZona = zona ? facturas.filter((f) => f.zonaId === zona.id) : [];
+  const { delDia: facturasZona, posteriores } = facturasDelCierre(facturas, zona?.id, fechaDia, fechaLocalHoy());
   const entregadas = facturasZona.filter((f) => f.estado === "entregado");
   const pendientes = facturasZona.filter((f) => f.estado === "pendiente");
   const importeTotal = facturasZona.reduce((s, f) => s + parseImporte(f.importe), 0);
@@ -3142,7 +3153,9 @@ function ResumenDiaTab({ db, choferes, zonas, setZonas, facturas, setFacturas })
   const kmTotal = Math.round(kmPorChofer.reduce((s, x) => s + x.km, 0) * 10) / 10;
 
   const cerrarDia = async () => {
+    if (cerrando) return;
     setCerrando(true);
+    setErrorCierre("");
     const fechaCierre = fechaDia || fechaLocalHoy();
     const resumen = {
       fecha: fechaCierre,
@@ -3167,11 +3180,19 @@ function ResumenDiaTab({ db, choferes, zonas, setZonas, facturas, setFacturas })
           db.doc(`ubicaciones/${x.choferId}`).set({ kmYaCerrados: x.kmTotalesHoy }, { merge: true }).catch(() => {})
         ));
       }
-    } catch (e) {}
+    } catch (e) {
+      // Sin el resumen guardado no se archiva nada: si no, las entregadas desaparecerían de las dos listas.
+      console.error("Error al cerrar el día:", e);
+      setErrorCierre("No se pudo guardar el cierre. No se archivó ninguna factura: revisá la conexión y probá de nuevo.");
+      setCerrando(false);
+      setConfirmandoCierre(false);
+      return;
+    }
 
     // Solo sacamos de la lista activa las que YA se entregaron (quedan archivadas en el historial).
     // Las pendientes se quedan activas para que se puedan seguir entregando y replanificando.
-    setFacturas(facturas.filter((f) => !(f.zonaId === zona.id && f.estado === "entregado")));
+    const archivadas = new Set(entregadas.map((f) => f.id));
+    setFacturas(facturas.filter((f) => !archivadas.has(f.id)));
     setZonas(zonas.map((z) => z.id === zona.id ? { ...z, rutaConfirmada: false, rutaFecha: null, kmEstimados: null } : z));
 
     setCerrando(false);
@@ -3274,6 +3295,12 @@ function ResumenDiaTab({ db, choferes, zonas, setZonas, facturas, setFacturas })
         {fechaDia !== fechaLocalHoy() && (
           <p className="text-xs mb-3" style={{ color: "var(--amber)" }}>El cierre se va a guardar con fecha {new Date(fechaDia + "T00:00:00").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}, no con la de hoy.</p>
         )}
+        {posteriores.length > 0 && (
+          <p className="text-xs mb-3 font-semibold" style={{ color: "var(--amber)" }}>
+            {posteriores.length === 1 ? "1 factura se cargó" : posteriores.length + " facturas se cargaron"} después de ese día: no {posteriores.length === 1 ? "entra" : "entran"} en este cierre y {posteriores.length === 1 ? "sigue activa" : "siguen activas"}.
+          </p>
+        )}
+        {errorCierre && <p role="alert" className="text-sm mb-3 font-semibold" style={{ color: "var(--danger)" }}>{errorCierre}</p>}
         <button
           onClick={() => setConfirmandoCierre(true)}
           disabled={facturasZona.length === 0}
@@ -4051,6 +4078,7 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
   };
 
   const visibles = filtroZona === "todas" ? facturas : facturas.filter((f) => f.zonaId === filtroZona);
+  const nuevas = visibles.filter(esNuevaDeHoy);
 
   return (
     <div className="space-y-5">
@@ -4181,7 +4209,10 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
 
       <Card>
         <div className="flex items-center justify-between mb-3 gap-2">
-          <p className="de-display font-semibold">Facturas cargadas ({visibles.length})</p>
+          <div className="min-w-0">
+            <p className="de-display font-semibold">Facturas cargadas ({visibles.length})</p>
+            {nuevas.length > 0 && <p className="text-xs font-semibold mt-0.5" style={{ color: "var(--teal)" }}>{nuevas.length === 1 ? "1 nueva" : nuevas.length + " nuevas"} de hoy · {formatMoney(nuevas.reduce((t, f) => t + parseImporte(f.importe), 0))}</p>}
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             {zonas.length > 1 && (
               <select
@@ -4209,7 +4240,7 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
           <EmptyState icon={Package} title="Sin facturas" subtitle="Cargá una lista arriba." />
         ) : (
           <div className="space-y-2 max-h-[420px] overflow-y-auto de-scrollbar pr-1">
-            {visibles.map((f) => {
+            {[...nuevas, ...visibles.filter((f) => !esNuevaDeHoy(f))].map((f) => {
               const zona = zonas.find((z) => z.id === f.zonaId);
               return (
                 <div key={f.id} className="flex items-center justify-between py-2.5 px-3 rounded-xl" style={{ background: "var(--paper)" }}>
@@ -4220,6 +4251,7 @@ function FacturasTab({ db, facturas, setFacturas, zonas, setZonas, clientes, set
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 pl-2">
+                    {esNuevaDeHoy(f) && <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "#FFD100", color: "#0B1B3D" }}>Nueva</span>}
                     <Badge estado={f.estado} />
                     <button onClick={() => eliminar(f.id)} className="de-focus p-2 rounded-lg" style={{ color: "var(--danger)" }}>
                       <Trash2 size={15} />
