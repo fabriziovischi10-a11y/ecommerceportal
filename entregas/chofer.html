@@ -48,6 +48,13 @@
   .item .tit { font-weight: 700; word-break: break-word; }
   .item .sub { font-size: .85rem; color: var(--muted-fg); word-break: break-word; }
   .item .der { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item .ic.num { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sec, .sec > * { min-width: 0; }
+  @media (max-width: 480px) { .ge-cab .tit-cab { display: none; } .ge-cab { gap: .4rem; } }
+  body:has(.ge-modal-fondo) #btn-escritorio { display: none !important; }
+  .sec .btn { white-space: normal; min-width: 0; line-height: 1.2; text-align: center; }
+  .firma-img { display: block; width: 100%; max-height: 130px; object-fit: contain; background: #fff; border-radius: .8rem; border: 1px solid var(--border); }
+  .prox { display: grid; gap: .5rem; border: 2px solid var(--amarillo); }
   .item .ic { flex: none; width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; }
   .estado { font-size: .82rem; font-weight: 600; }
   .ok-txt { color: var(--emerald); } .warn-txt { color: var(--amber); } .rose-txt { color: var(--rose); } .orange-txt { color: var(--orange); }
@@ -130,6 +137,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check-compat.js"></script>
 <script src="https://fabriziovischi10-a11y.github.io/ecommerceportal/acceso-portal.js?v=10" data-app="gestientrega" data-conecta="entregas"></script>
 <script src="comun.js"></script>
+<script src="ubicaciones.js"></script>
+<script src="firma.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 (function () {
@@ -154,6 +163,7 @@
     flecha: '<path d="m9 18 6-6-6-6"/>',
     descargar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     compartir: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/>',
+    ruta: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
     celu: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>'
   };
   function ico(n, s) { s = s || 18; return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + '</svg>'; }
@@ -417,6 +427,7 @@
             punctualityRating: op.survey.punctualityRating, serviceRating: op.survey.serviceRating, overallRating: op.survey.overallRating,
             rejectionReason: null, rejectionNotes: null, rejectedAt: null
           };
+          if (op.marca) Object.assign(cambios, op.marca);   // { marcaTanda, distClienteM } (2026-12-31)
           batch.update(GE.ref("invoices", f.id), cambios);
           cambiosDe[f.id] = cambios;
         });
@@ -432,9 +443,9 @@
   }
   function rechazarFactura(f, motivo, notas) {
     return leerPendientes([f.id]).then(function () {
-      return GE.actualizar("invoices", f.id, {
+      return GE.enCola(GE.actualizar("invoices", f.id, {
         status: "issue", rejectionReason: motivo, rejectionNotes: notas || null, rejectedAt: GE.ahora(), deliveryType: null, deliveredAt: null, paymentMethod: null
-      });
+      }));
     }).then(function () { return releer([f.id]); });
   }
   function revertirFactura(f) {
@@ -449,7 +460,7 @@
           discountAmount: 0, discountPercent: 0, netAmount: Number(x.amount) || 0, paymentNotes: null,
           deliveredLatitude: null, deliveredLongitude: null, deliveredAccuracyMeters: null, locationCapturedAt: null,
           punctualityRating: null, serviceRating: null, overallRating: null, productConditionRating: null, communicationRating: null,
-          rejectionReason: null, rejectionNotes: null, rejectedAt: null
+          rejectionReason: null, rejectionNotes: null, rejectedAt: null, marcaTanda: null, distClienteM: null, firmaUrl: null, firmaHora: null, firmaAclaracion: null
         });
         var borrar = adj.filter(function (a) { return a.accountPaymentId == null; });
         borrar.forEach(function (a) { batch.delete(GE.ref("paymentAttachments", a.id)); });
@@ -464,7 +475,13 @@
           }));
         });
       });
-    }).then(function () { return releer([f.id]); });
+    }).then(function () { return releer([f.id]); }).then(function (r) {
+      // si no queda otra entrega de ese día para el cliente, se olvida el punto aprendido (se había marcado mal)
+      var dia = f.deliveredAt && GEU.fechaLocal(f.deliveredAt);
+      if (dia && !facturasRuta(f.routeId).some(function (x) { return x.clientId === f.clientId && x.status === "delivered" && GEU.fechaLocal(x.deliveredAt) === dia; })) GEU.olvidarDia(f.clientId, dia).catch(function (e) { console.warn("ubicación", e); });
+      avisarEntregado(f.routeId, f.clientId);
+      return r;
+    });
   }
   function crearFacturaManual(ruta, cli, numero, importe, detalle) {
     return GE.donde("invoices", [["invoiceNumber", "==", numero]]).then(function (ex) {
@@ -572,7 +589,7 @@
       return doc;
     });
   }
-  function pdfRecibo(ruta, cli, fs, numero, emitido) {
+  function pdfRecibo(ruta, cli, fs, numero, emitido, firma) {
     return pdfBase("Recibo de entrega y cobranza").then(function (doc) {
       var y = 44;
       function salto(h) { if (y + (h || 0) > 278) { doc.addPage(); y = 18; } }
@@ -599,6 +616,11 @@
       doc.text("Total original: " + money(orig), 14, y); y += 6;
       doc.text(desc > 0.0001 ? "Descuentos: " + money(desc) + " · Total neto: " + money(net) : "Total neto: " + money(net), 14, y); y += 10;
       doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(100, 116, 139);
+      if (firma) {
+        salto(40); doc.setDrawColor(203, 213, 225); doc.rect(14, y, 70, 26);
+        try { doc.addImage(firma.img, "JPEG", 15, y + 1, 68, 24); } catch (e) { console.warn("firma en el recibo", e); }
+        y += 31; doc.text(doc.splitTextToSize(firma.texto, 120), 14, y); y += 8;
+      }
       salto(6); doc.text("Documento emitido por Portal Distribuidora.", 14, y);
       return { doc: doc, totalNeto: r2(net) };
     });
@@ -668,22 +690,76 @@
     var b = document.getElementById("ge-vivo"), n = Object.keys(VIVO.activos).length;
     if (!n) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("div"); b.id = "ge-vivo"; b.setAttribute("role", "status");
-      b.style.cssText = "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:2147482000;max-width:94vw;padding:9px 14px;border-radius:999px;background:#0B1B3D;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px #0005;display:flex;gap:8px;align-items:center";
+      b.style.cssText = "position:fixed;left:72px;right:12px;bottom:14px;z-index:7500;padding:9px 14px;border-radius:999px;background:#0B1B3D;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px #0005;display:flex;gap:8px;align-items:center";
       document.body.appendChild(b); }
     b.innerHTML = '<span style="width:10px;height:10px;border-radius:50%;background:' + (VIVO.error ? "#f59e0b" : "#22c55e") + ';box-shadow:0 0 0 4px ' + (VIVO.error ? "#f59e0b44" : "#22c55e44") + '"></span>' +
-      (VIVO.error ? esc(VIVO.error) : "En camino · compartiendo ubicación" + (n > 1 ? " (" + n + " zonas)" : "") + " · no bloquees la pantalla");
+      (VIVO.error ? esc(VIVO.error) : "Compartiendo ubicación" + (n > 1 ? " (" + n + " zonas)" : "") + " · dejá la pantalla prendida");
   }
   function vivoPedirPantalla() {
     try { if (navigator.wakeLock && !VIVO.lock && document.visibilityState === "visible") navigator.wakeLock.request("screen").then(function (l) { VIVO.lock = l; l.addEventListener("release", function () { VIVO.lock = null; }); }).catch(function () {}); } catch (e) {}
   }
   document.addEventListener("visibilitychange", function () { if (Object.keys(VIVO.activos).length) vivoPedirPantalla(); });
+  /* 2026-12-31 · Igual que Ecommerce: la posición del reparto sale del GPS de este celular (el LoJack no llega desde el 15/12).
+     Se escribe UN documento por zona cada 60 s (el link de cada cliente lo lee) y, cada 5 min, la hora estimada de los
+     próximos 5 clientes en camino, solo si cambió 8 minutos o más: así no se gasta el cupo diario de escrituras. */
+  var VIVO_POS_MS = 60000, ETA_CADA_MS = 300000, ETA_CAMBIO_MS = 480000, ETA_PROXIMOS = 5;
+  function etasDeRuta(ruta, desde) {
+    var paradas = clientesEnOrden(ruta).filter(function (c) { return c.pendingCount > 0; }).map(function (c) { var u = GEU.de(c.id); return u ? { id: c.id, lat: u.lat, lng: u.lng } : null; }).filter(Boolean);
+    return desde ? GEU.etas(desde, paradas, Date.now()) : {};
+  }
+  function vivoEtas() {
+    if (!VIVO.ultimo || Date.now() - (VIVO.etaT || 0) < ETA_CADA_MS) return;
+    var d = dc(); if (!d) return;
+    VIVO.etaT = Date.now(); VIVO.etaPrev = VIVO.etaPrev || {};
+    d.rutas.forEach(function (ruta) {
+      var v = vivoId(ruta); if (!v || !VIVO.activos[v.id]) return;
+      var es = etasDeRuta(ruta, VIVO.ultimo);
+      Object.keys(es).sort(function (a, b) { return es[a] - es[b]; }).slice(0, ETA_PROXIMOS).forEach(function (cid) {
+        var fs = facturasRuta(ruta.id).filter(function (x) { return x.clientId === Number(cid) && x.status === "pending"; }), k = v.id + "|" + cid;
+        if (!fs.length || !(ruta.enCaminoAt || fs.some(function (x) { return x.tomadoAt; }))) return;
+        if (VIVO.etaPrev[k] && Math.abs(VIVO.etaPrev[k] - es[cid]) < ETA_CAMBIO_MS) return;
+        var doc = vivoCliDoc(ruta, fs[0].clientCode); if (!doc) return;
+        VIVO.etaPrev[k] = es[cid];
+        doc.set({ eta: new Date(es[cid]).toISOString() }, { merge: true }).catch(function (e) { console.warn("hora estimada", e); });
+      });
+    });
+  }
+  /* No se comparte más de lo necesario: otro día, ruta cerrada o sin entregas pendientes = se apaga solo. */
+  function vivoPodar() {
+    var d = dc(), n = 0;
+    Object.keys(VIVO.activos).forEach(function (id) {
+      var a = VIVO.activos[id], ruta = d && d.rutas.filter(function (r) { return r.id === a.routeId; })[0];
+      if (a.fecha === GE.hoy() && !(ruta && (ruta.status === "completed" || !facturasRuta(ruta.id).some(function (x) { return x.status === "pending"; })))) return;
+      delete VIVO.activos[id]; n++;
+      var doc = vivoDoc(id); if (doc) doc.set({ activo: false, finAt: new Date().toISOString(), finPor: "automático" }, { merge: true }).catch(function (e) { console.warn("fin del reparto", e); });
+    });
+    if (!n) return;
+    vivoGuardarLS(); if (!Object.keys(VIVO.activos).length) vivoParar();
+    vivoAviso();
+  }
   function vivoEnviar(p) {
+    vivoPodar(); if (!Object.keys(VIVO.activos).length) return;
     var ahoraMs = Date.now(), u = VIVO.ultimo, c = p.coords;
     if (u) { var dLat = (c.latitude - u.lat) * 111320, dLng = (c.longitude - u.lng) * 111320 * Math.cos(c.latitude * Math.PI / 180), dist = Math.sqrt(dLat * dLat + dLng * dLng);
-      if (ahoraMs - u.t < 30000 || (dist < 30 && ahoraMs - u.t < 120000)) return; }
+      if (ahoraMs - u.t < VIVO_POS_MS || (dist < 30 && ahoraMs - u.t < 2 * VIVO_POS_MS)) return; }
     VIVO.ultimo = { lat: c.latitude, lng: c.longitude, t: ahoraMs };
     var pos = { lat: Math.round(c.latitude * 1e6) / 1e6, lng: Math.round(c.longitude * 1e6) / 1e6, prec: Math.round(c.accuracy || 0), rumbo: c.heading != null && isFinite(c.heading) ? Math.round(c.heading) : null, vel: c.speed != null && isFinite(c.speed) ? Math.round(c.speed * 3.6) : null, at: new Date().toISOString() };
     Object.keys(VIVO.activos).forEach(function (id) { var d = vivoDoc(id); if (d) d.set(pos, { merge: true }).catch(function (e) { console.warn("seguimiento en vivo", e); }); });
+    vivoEtas();
+  }
+  function vivoCompartir(ruta) {
+    var v = vivoId(ruta); if (!v) return;
+    VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "", fecha: GE.hoy() }; vivoGuardarLS(); VIVO.etaT = 0; vivoArrancar();
+  }
+  /* El cliente ve «Entregado» en su link apenas el chofer termina con él (o vuelve atrás si se quita el tilde). */
+  function avisarEntregado(routeId, clientId) {
+    var d = dc(), ruta = d && d.rutas.filter(function (r) { return r.id === routeId; })[0]; if (!ruta || !vivoId(ruta)) return;
+    var fs = facturasRuta(routeId).filter(function (x) { return x.clientId === clientId; }), doc = fs.length && vivoCliDoc(ruta, fs[0].clientCode); if (!doc) return;
+    var pend = fs.some(function (x) { return x.status === "pending"; }), ent = fs.filter(function (x) { return x.status === "delivered"; }), rech = fs.length - ent.length;
+    if (VIVO.etaPrev) delete VIVO.etaPrev[vivoId(ruta).id + "|" + clientId];
+    var datos = pend ? { entregadoAt: null, entregaEstado: null, activo: true } : { activo: false, eta: null, entregadoAt: GE.ahora(), entregaEstado: !ent.length ? "No entregado" : rech ? "Entregado con rechazo parcial" : "Entregado" };
+    doc.set(datos, { merge: true }).catch(function (e) { console.warn("aviso de entregado", e); });
+    vivoPodar();
   }
   function vivoArrancar() {
     if (!Object.keys(VIVO.activos).length) { vivoParar(); return; }
@@ -698,21 +774,23 @@
     if (VIVO.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(VIVO.watch);
     VIVO.watch = null; VIVO.ultimo = null; try { if (VIVO.lock) VIVO.lock.release(); } catch (e) {} VIVO.lock = null; vivoAviso();
   }
-  /* 2026-12-01 (tarde): la ubicación del camión ya NO sale del celular: la pone la PC con el GPS LoJack (por patente).
-     «Tomar reparto» solo marca «en camino»; «Terminar reparto» (o cerrar la ruta) lo apaga. */
+  /* «Tomar reparto» marca «en camino», comparte el GPS de este celular y deja fijo el orden de la ruta;
+     «Terminar reparto» (o cerrar la ruta) lo apaga. */
   function tomarReparto(ruta) {
-    var v = vivoId(ruta), cambios = { enCaminoAt: GE.ahora(), enCaminoPor: (S.driver && S.driver.name) || "" };
+    var v = vivoId(ruta), cambios = { enCaminoAt: GE.ahora(), enCaminoPor: (S.driver && S.driver.name) || "" }, fijo = ordenFijado(ruta);
+    if (fijo && !(ruta.ordenClientes || []).length) Object.assign(cambios, { ordenClientes: fijo, ordenAt: GE.ahora(), ordenPor: "Automático" });
     return GE.enCola(GE.actualizar("routes", ruta.id, cambios)).then(function () {   // sin señal no se traba (2026-12-16)
       Object.assign(ruta, cambios);
       if (!v) return;
+      vivoCompartir(ruta);
       var d = vivoDoc(v.id), ahoraIso = new Date().toISOString();
       var cods = {}; ((dc() && dc().inv && dc().inv[ruta.id]) || []).forEach(function (x) { if (x.status === "pending" && x.clientCode) cods[x.clientCode] = 1; });
       return Promise.all([d ? GE.enCola(d.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", enCaminoAt: ahoraIso, activo: true, finAt: null }, { merge: true })) : null]
-        .concat(Object.keys(cods).map(function (c) { var dc2 = vivoCliDoc(ruta, c); return dc2 ? dc2.set({ enCaminoAt: ahoraIso, activo: true, origen: "gestientrega" }, { merge: true }).catch(function () {}) : null; })));
+        .concat(Object.keys(cods).map(function (c) { var dc2 = vivoCliDoc(ruta, c); return dc2 ? GE.enCola(dc2.set({ enCaminoAt: ahoraIso, activo: true, origen: "gestientrega" }, { merge: true })) : null; })));
     });
   }
   function dejarDeCompartir(ruta, porCierre) {
-    var v = vivoId(ruta); if (!v || !ruta.enCaminoAt) return Promise.resolve();
+    var v = vivoId(ruta); if (!v || !(ruta.enCaminoAt || VIVO.activos[v.id])) return Promise.resolve();
     if (VIVO.activos[v.id]) { delete VIVO.activos[v.id]; vivoGuardarLS(); if (!Object.keys(VIVO.activos).length) vivoParar(); }
     var d = vivoDoc(v.id);
     return d ? d.set({ activo: false, finAt: new Date().toISOString(), finPor: porCierre ? "ruta cerrada" : "chofer" }, { merge: true }).catch(function () {}) : Promise.resolve();
@@ -725,8 +803,11 @@
   function tomarPedidoCli(ruta, cli, fs) {
     var ahora = GE.ahora(), quien = (S.driver && S.driver.name) || "", pend = fs.filter(function (x) { return x.status === "pending" && !x.tomadoAt; });
     var cod = (fs[0] && fs[0].clientCode) || cli.code || "";
-    return Promise.all(pend.map(function (x) { return GE.actualizar("invoices", x.id, { tomadoAt: ahora, tomadoPor: quien }).then(function () { x.tomadoAt = ahora; x.tomadoPor = quien; }); }))
-      .then(function () { var d = vivoCliDoc(ruta, cod); return d ? d.set({ enCaminoAt: new Date().toISOString(), activo: true, origen: "gestientrega" }, { merge: true }) : null; });
+    return Promise.all(pend.map(function (x) { return GE.enCola(GE.actualizar("invoices", x.id, { tomadoAt: ahora, tomadoPor: quien })).then(function () { x.tomadoAt = ahora; x.tomadoPor = quien; }); }))
+      .then(function () {
+        vivoCompartir(ruta);
+        var v = vivoId(ruta), z = v && vivoDoc(v.id); if (z) z.set({ salidaId: v.salidaId, zonaId: v.zonaId, routeId: ruta.id, zona: ruta.zoneName || "", activo: true, finAt: null }, { merge: true }).catch(function (e) { console.warn("zona en vivo", e); });
+        var d = vivoCliDoc(ruta, cod); return d ? GE.enCola(d.set({ enCaminoAt: new Date().toISOString(), activo: true, origen: "gestientrega" }, { merge: true })) : null; });
   }
   function vistaTomarPedido(ruta, cli, fs) {
     var pend = fs.filter(function (x) { return x.status === "pending"; }); if (!pend.length) return "";
@@ -735,15 +816,109 @@
     return '<section class="card sec" style="border:2px solid #FFD100"><button class="btn btn-primary" style="width:100%;font-size:1.05rem;padding:.9rem" data-acc="tomarPedido"' + (S.ocupado.tomar ? " disabled" : "") + '>🚚 ' + (S.ocupado.tomar ? "Tomando…" : "Tomar pedido · avisar que va en camino") + '</button>' +
       '<div class="small muted" style="margin-top:.4rem">Al tocarlo, a este cliente le aparece «¡Tu pedido está en camino!» en su link de seguimiento.</div></section>';
   }
+  // ---------------- Orden automático de la ruta (2026-12-31) ----------------
+  /* Manda el orden guardado por Administración (routes.ordenClientes). Si no hay, se arma solo con las ubicaciones aprendidas
+     y queda fijo en este celular: así no se mueve a mitad del reparto cuando la app aprende un cliente nuevo. */
+  var ubicListas = false, MIN_UBICADOS = 2, MAX_MAPS = 9;
+  function claveOrden(ruta) { return "ge-orden-" + (GE.PRUEBA ? "p-" : "") + ruta.id; }
+  function ordenFijado(ruta) {
+    if ((ruta.ordenClientes || []).length) return ruta.ordenClientes;
+    try { var o = JSON.parse(localStorage.getItem(claveOrden(ruta)) || "null"); return Array.isArray(o) && o.length ? o : null; } catch (e) { return null; }
+  }
+  function clientesEnOrden(ruta) {
+    var cls = listClients(ruta.id), ids = cls.map(function (c) { return c.id; }), fijo = ordenFijado(ruta), porId = {};
+    cls.forEach(function (c) { porId[c.id] = c; });
+    if (!fijo && ubicListas) {
+      var a = GEU.ordenAutomatico(GEU.deposito(), ids, GEU.de, true);
+      if (a.ubicados >= MIN_UBICADOS) { fijo = a.orden; try { localStorage.setItem(claveOrden(ruta), JSON.stringify(fijo)); } catch (e) {} }
+    }
+    return GEU.aplicarOrden(fijo || [], ids).map(function (id, i) { return Object.assign(porId[id], { parada: fijo ? i + 1 : null }); });
+  }
+  function proximoCliente(ruta) { return clientesEnOrden(ruta).filter(function (c) { return c.pendingCount > 0 && c.id !== S.client; })[0] || null; }
+  function reordenarDesdeAca(ruta) {
+    return obtenerUbicacion().then(function (l) {
+      var cls = clientesEnOrden(ruta), hechos = cls.filter(function (c) { return !c.pendingCount; }).map(function (c) { return c.id; }), pend = cls.filter(function (c) { return c.pendingCount; }).map(function (c) { return c.id; });
+      var a = GEU.ordenAutomatico({ lat: l.latitude, lng: l.longitude }, pend, GEU.de, false);
+      errorSi(!a.ubicados, "Todavía no hay ubicaciones grabadas de los clientes que faltan.");
+      var cambios = { ordenClientes: hechos.concat(a.orden), ordenAt: GE.ahora(), ordenPor: (S.driver && S.driver.name) || "" };
+      return GE.enCola(GE.actualizar("routes", ruta.id, cambios)).then(function () { Object.assign(ruta, cambios); VIVO.etaT = 0; });
+    });
+  }
+  function urlLlegar(cli) {
+    var u = GEU.de(cli.id), destino = u ? u.lat + "," + u.lng : cli.address ? cli.address + ", Argentina" : "";
+    return destino ? "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(destino) : "";
+  }
+  function urlRecorrido(cls) {
+    var p = cls.filter(function (c) { return c.pendingCount > 0; }).map(function (c) { return GEU.de(c.id); }).filter(Boolean).slice(0, MAX_MAPS).map(function (u) { return u.lat + "," + u.lng; });
+    if (!p.length) return "";
+    var fin = p.pop();
+    return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(fin) + (p.length ? "&waypoints=" + encodeURIComponent(p.join("|")) : "");
+  }
+  var ESTADO_UBIC = { manual: ["t-blue", "Ubicación marcada"], verde: ["t-emerald", "Ubicación confirmada"], amarillo: ["t-amber", "Ubicación probable"] };
+  function chapaUbic(id) { var u = GEU.de(id), e = u ? ESTADO_UBIC[u.estado] : ["t-slate", "Sin ubicación todavía"]; return '<span class="badge ' + e[0] + '">' + e[1] + '</span>'; }
+  function vistaOrden(ruta, cls) {
+    var pend = cls.filter(function (c) { return c.pendingCount > 0; }), con = pend.filter(function (c) { return GEU.de(c.id); }).length, url = urlRecorrido(cls);
+    if (!pend.length) return "";
+    if (!con) return '<div class="nota">Al confirmar cada entrega en la puerta, la app graba dónde está el cliente. La próxima vez la ruta se arma sola.</div>';
+    return '<div class="nota">' + (cls[0].parada ? "En orden de recorrido" : "Orden alfabético") + ' · ' + con + ' de ' + pend.length + ' pendientes con ubicación grabada.</div><div class="opciones c2">' +
+      '<button class="btn btn-outline" data-acc="reordenar"' + (S.ocupado.orden ? " disabled" : "") + '>' + ico("ruta", 16) + (S.ocupado.orden ? " Ordenando..." : " Ordenar desde acá") + '</button>' +
+      '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(url) + '">' + ico("ubic", 16) + ' Ver en Maps</a></div>';
+  }
+
+  // ---------------- Link de seguimiento para mandarle al cliente (2026-12-31) ----------------
+  /* La PC deja los links de cada orden en el TMS: hojaruta/datos/seguimiento_ge/<salidaId> = { map: { "<código>": {t, c} } }. */
+  var LINKS = {}, SEG_WEB = "https://distribuidora-portal-envios.github.io/?t=", LINKS_TTL = 300000;
+  function cargarLinks(ruta) {
+    var v = vivoId(ruta), ya = v && LINKS[v.salidaId]; if (!v || (ya && Date.now() - ya.t < LINKS_TTL)) return Promise.resolve();
+    var db = window.PortalAcceso && PortalAcceso.db && PortalAcceso.db(); if (!db) return Promise.resolve();
+    LINKS[v.salidaId] = { t: Date.now(), map: (ya && ya.map) || {} };
+    return db.doc("hojaruta/datos/seguimiento_ge/" + v.salidaId).get().then(function (s) {
+      if (s.exists) LINKS[v.salidaId] = { t: Date.now(), map: s.data().map || {} };
+      if (S.route === ruta.id) render();
+    }).catch(function (e) { delete LINKS[v.salidaId]; console.warn("links de seguimiento", e); });
+  }
+  function linkDe(ruta, fs) { var v = vivoId(ruta), l = v && LINKS[v.salidaId], c = fs[0] && fs[0].clientCode; return (l && c && l.map[cliIdTms(String(c).toUpperCase())]) || null; }
+  function vistaAvisar(ruta, cli, fs) {
+    var pend = fs.some(function (x) { return x.status === "pending"; }), l = linkDe(ruta, fs), url = l ? SEG_WEB + l.t : "", ir = urlLlegar(cli);
+    var seguir = url ? "\nPodés seguirlo acá: " + url + (l.c ? "\nCódigo de tu pedido: " + l.c : "") : "";
+    function wa(t) { return "https://wa.me/?text=" + encodeURIComponent(t); }
+    if (!pend) return "";
+    return '<section class="card sec"><div class="fila entre"><h2>Ir y avisar</h2>' + chapaUbic(cli.id) + '</div>' +
+      (ir ? '<a class="btn btn-primary btn-lg ancho" target="_blank" rel="noopener" href="' + esc(ir) + '">' + ico("ubic", 18) + ' Cómo llegar</a>' : '') +
+      '<div class="opciones c2"><a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(wa("Hola! Te escribimos de Portal Distribuidora: estamos llegando con tu pedido." + seguir)) + '">Avisar que llego</a>' +
+      (url ? '<a class="btn btn-outline" target="_blank" rel="noopener" href="' + esc(wa("Hola " + cli.businessName + "! Este es el seguimiento de tu pedido de Portal." + seguir)) + '">Mandar seguimiento</a>' : '<button class="btn btn-outline" disabled>Seguimiento no listo</button>') + '</div>' +
+      (url ? '<button class="btn btn-ghost btn-sm" data-acc="copiarLink" data-url="' + esc(url) + '">Copiar link de seguimiento</button>' : '<div class="nota">' + (vivoId(ruta) ? "El link se genera solo en unos minutos." : "Esta zona no vino del TMS: no tiene link de seguimiento.") + '</div>') + '</section>';
+  }
+
+  // ---------------- Firma del cliente (2026-12-31) ----------------
+  function sinFirma(routeId, clientId) { return facturasRuta(routeId).filter(function (x) { return x.clientId === clientId && x.status === "delivered" && !x.firmaUrl; }); }
+  function pedirFirma(routeId, clientId) {
+    var fs = sinFirma(routeId, clientId); if (!fs.length) return Promise.resolve();
+    return GEFirma.pedir({ titulo: "Firma del cliente", texto: fs[0].clientName + " · " + plural(fs.length, "factura", "facturas") + ". Pedile que firme con el dedo." }).then(function (firma) {
+      if (!firma) return;
+      return GEFirma.guardar(fs, firma).then(function (r) {
+        fs.forEach(function (x) { parcharFactura(Object.assign({}, x, r.cambios)); });
+        GE.toast(r.pendiente ? "Firma guardada en el celular: se envía sola cuando vuelva la señal." : "Firma guardada.", r.pendiente ? "info" : "ok"); alCambiar();
+      });
+    }).catch(errorToast("No se pudo guardar la firma. Podés pedirla de nuevo desde la pantalla del cliente."));
+  }
+  function vistaFirma(ruta, cli, fs) {
+    var con = fs.filter(function (x) { return x.firmaUrl; })[0], faltan = sinFirma(ruta.id, cli.id).length, prox = fs.some(function (x) { return x.status === "pending"; }) ? null : proximoCliente(ruta);
+    return (con || faltan ? '<section class="card sec"><h2>Firma del cliente</h2>' + (con ? '<div class="small ok-txt">' + esc(GEFirma.texto(con)) + '</div><img class="firma-img" data-firma="' + esc(con.firmaUrl) + '" alt="Firma del cliente">' : '') +
+      (faltan ? '<button class="btn btn-primary" data-acc="firmar">' + ico("editar", 16) + ' Pedir firma' + (con ? " de " + plural(faltan, "factura nueva", "facturas nuevas") : "") + '</button>' : '') + '</section>' : '') +
+      (prox ? '<section class="card prox"><div class="ceja">Próxima parada</div><h2>' + esc(prox.businessName) + '</h2><button class="btn btn-primary btn-lg" data-acc="cliente" data-id="' + prox.id + '">Ir a la próxima ' + ico("flecha", 18) + '</button></section>' : '');
+  }
+  function pintarFirmas() { app.querySelectorAll("img[data-firma]").forEach(function (i) { GE.urlArchivo(i.dataset.firma).then(function (u) { if (u) i.src = u; else i.remove(); }).catch(function () { i.remove(); }); }); }
+
   function vistaEnCamino(ruta) {
     if (!ruta || ruta.status === "completed") return "";
     var v = vivoId(ruta);
     if (!ruta.enCaminoAt) return '<section class="card sec" style="border:2px solid #FFD100"><div class="sec-cab"><div><h2>¿Salís a repartir esta zona?</h2>' +
-      '<div class="small muted">Al tocar «Tomar reparto», a los clientes con link de seguimiento les aparece <b>«Tu pedido está en camino»</b> y ven el camión en el mapa con el GPS LoJack.</div></div></div>' +
+      '<div class="small muted">Al tocar «Tomar reparto», a los clientes con link de seguimiento les aparece <b>«Tu pedido está en camino»</b> y ven por dónde venís con el GPS de este celular.</div></div></div>' +
       '<button class="btn btn-primary" style="width:100%;font-size:1.05rem;padding:.9rem" data-acc="tomarReparto"' + (S.ocupado.camino ? " disabled" : "") + '>🚚 ' + (S.ocupado.camino ? "Avisando…" : "Tomar reparto · salgo en camino") + '</button></section>';
     return '<section class="card sec" style="border:2px solid #22c55e"><div class="sec-cab"><div><h2>En camino desde las ' + esc(GE.hora(ruta.enCaminoAt)) + '</h2>' +
-      '<div class="small muted">' + (v ? "Los clientes ven que su pedido está en camino y el camión en el mapa (GPS LoJack)." : "Esta zona no vino del TMS: no tiene link de seguimiento.") + '</div></div></div>' +
-      (v ? '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Terminar reparto</button>' : "") + '</section>';
+      '<div class="small muted">' + (v ? (VIVO.activos[v.id] ? "Los clientes ven por dónde venís. Dejá la app abierta y sin bloquear la pantalla." : "Los clientes ven que su pedido está en camino. La ubicación no se está compartiendo.") : "Esta zona no vino del TMS: no tiene link de seguimiento.") + '</div></div></div>' +
+      (v ? (VIVO.activos[v.id] ? '' : '<button class="btn btn-primary" style="width:100%" data-acc="seguirCamino">Compartir ubicación</button>') + '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Terminar reparto</button>' : "") + '</section>';
   }
   function vistaEnCaminoCelularViejo(ruta) {
     if (!ruta || ruta.status === "completed") return "";
@@ -756,7 +931,8 @@
       (v ? (comp ? '<button class="btn btn-outline" style="width:100%" data-acc="pararCamino">Dejar de compartir la ubicación</button>' : '<button class="btn btn-primary" style="width:100%" data-acc="seguirCamino">📍 Compartir la ubicación desde este celular</button>') : "") + '</section>';
   }
   // al abrir la app: si había zonas en camino (y siguen abiertas), retoma el GPS
-  if (Object.keys(VIVO.activos).length) { VIVO.activos = {}; vivoGuardarLS(); }   // (antes se compartía el GPS del celular)
+  Object.keys(VIVO.activos).forEach(function (k) { if (VIVO.activos[k].fecha !== GE.hoy()) delete VIVO.activos[k]; }); vivoGuardarLS();   // lo de otro día no se retoma
+  if (Object.keys(VIVO.activos).length) setTimeout(vivoArrancar, 0);
 
   function render() {
     var n = paso(), ruta = rutaActual(), cli = clienteActual();
@@ -772,6 +948,7 @@
     else if (n === 3) html += vistaPaso3();
     else html += vistaPaso4();
     app.innerHTML = html;
+    pintarFirmas();
     sincronizarUrl();
   }
 
@@ -895,14 +1072,15 @@
       }).join("") + '</div></div>';
     }
     html += '</section>';
-    var cls = listClients(ruta.id);
-    html += '<section class="card sec"><div><h2>' + esc(ruta.zoneName) + '</h2><div class="small muted">' + cls.length + ' clientes con facturas</div></div>';
+    var cls = clientesEnOrden(ruta), llegadas = etasDeRuta(ruta, VIVO.ultimo);
+    cls = cls.filter(function (c) { return c.pendingCount > 0; }).concat(cls.filter(function (c) { return !c.pendingCount; }));   // lo hecho, al final
+    html += '<section class="card sec"><div><h2>' + esc(ruta.zoneName) + '</h2><div class="small muted">' + cls.length + ' clientes con facturas</div></div>' + vistaOrden(ruta, cls);
     if (!cls.length) html += '<div class="vacio"><b>No hay clientes con facturas</b><div class="small">Las facturas cargadas para esta zona aparecerán en este listado.</div></div>';
     else html += '<div class="lista">' + cls.map(function (c) {
       var completo = c.invoiceCount > 0 && c.pendingCount === 0 && c.partialCount === 0;
-      return '<button class="item" data-acc="cliente" data-id="' + c.id + '"><span class="ic ' + (completo ? "t-emerald" : "t-amber") + '">' + ico(completo ? "check" : "alerta") + '</span><span class="cuerpo"><span class="tit">' + esc(c.businessName) +
+      return '<button class="item" data-acc="cliente" data-id="' + c.id + '"><span class="ic num ' + (completo ? "t-emerald" : "t-amber") + '">' + (completo ? ico("check") : c.parada || ico("alerta")) + '</span><span class="cuerpo"><span class="tit">' + esc(c.businessName) +
         (completo ? ' <span class="badge t-emerald">Pedido completo</span>' : '') + '</span>' +
-        '<span class="sub">' + esc(c.address || "Dirección no registrada") + '</span>' +
+        '<span class="sub">' + (c.address ? esc(c.address) + ' ' : '') + chapaUbic(c.id) + (llegadas[c.id] ? ' Llegás aprox. ' + GE.hora(llegadas[c.id]) : '') + '</span>' +
         '<span class="estado ' + (completo ? "ok-txt" : "warn-txt") + '">' + (completo ? "Pedido completo · " + plural(c.invoiceCount - c.pendingCount - c.partialCount, "total", "totales") : plural(c.pendingCount, "pendiente", "pendientes") + " · " + plural(c.partialCount, "parcial", "parciales")) + '</span>' +
         (completo && c.completedAt ? '<span class="sub">Finalizó: ' + GE.fechaHora(c.completedAt) + '</span>' : '') + '</span>' + ico("flecha") + '</button>';
     }).join("") + '</div>';
@@ -926,7 +1104,7 @@
   function vistaPaso4() {
     var ruta = rutaActual(), cli = clienteActual(); if (!ruta || !cli) return "";
     var fs = listInvoices(ruta.id, cli.id);
-    var html = vistaTomarPedido(ruta, cli, fs) + '<section class="card sec"><div><h2>' + esc(cli.businessName) + '</h2><div class="small muted">' + esc(ruta.zoneName) + ' · ' + esc(cli.address || "Dirección no registrada") + '</div></div>';
+    var html = vistaTomarPedido(ruta, cli, fs) + vistaAvisar(ruta, cli, fs) + '<section class="card sec"><div><h2>' + esc(cli.businessName) + '</h2><div class="small muted">' + esc(ruta.zoneName) + ' · ' + esc(cli.address || "Dirección no registrada") + '</div></div>';
     if (!fs.length) html += '<div class="vacio"><b>No hay facturas para este cliente</b><div class="small">Administración debe cargar las facturas de la jornada.</div></div>';
     else html += '<div class="lista">' + fs.map(function (f) {
       var est, cls, ic;
@@ -940,7 +1118,7 @@
         '<span class="estado ' + cls + '">' + esc(est) + '</span>' + (conf && f.status !== "pending" ? '<span class="sub">Confirmada: ' + GE.fechaHora(conf) + '</span>' : '') + '</span>' +
         '<span class="der">' + money(f.amount) + '</span></button>';
     }).join("") + '</div>';
-    html += '</section>';
+    html += '</section>' + vistaFirma(ruta, cli, fs);
     // Recibo
     if (fs.length && fs.every(function (f) { return f.status === "delivered"; })) {
       var oc = S.ocupado.recibo;
@@ -1009,8 +1187,15 @@
       var id = Number(b.dataset.id), r = dc().rutas.filter(function (x) { return x.id === id; })[0];
       if (!r) return;
       S.route = id; S.client = null; S.fecha = r.serviceDate; S.gasto = { cat: "food", monto: "", notas: "", editId: null };
-      render(); window.scrollTo(0, 0);
+      render(); window.scrollTo(0, 0); cargarLinks(r);
     },
+    reordenar: function () {
+      var ruta = rutaActual(); if (!ruta || S.ocupado.orden) return;
+      S.ocupado.orden = true; render();
+      reordenarDesdeAca(ruta).then(function () { GE.toast("Ruta ordenada desde donde estás."); }).catch(errorToast("No se pudo ordenar la ruta.")).then(function () { S.ocupado.orden = false; render(); });
+    },
+    firmar: function () { pedirFirma(S.route, S.client); },
+    copiarLink: function (b) { (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.url) : Promise.reject()).then(function () { GE.toast("Link copiado."); }, function () { window.prompt("Copiá el link:", b.dataset.url); }); },
     cliente: function (b) {
       S.client = Number(b.dataset.id); S.buscarCC = ""; S.ccSel = {}; S.manual = { abierta: false, numero: "", importe: "", detalle: "Flete" };
       render(); window.scrollTo(0, 0);
@@ -1043,16 +1228,15 @@
     },
     tomarReparto: function () {
       var ruta = rutaActual(); if (!ruta || S.ocupado.camino) return;
-      if (!confirm("¿Salís a repartir «" + (ruta.zoneName || "esta zona") + "»?\n\nLos clientes van a ver que su pedido está en camino y el camión en el mapa (GPS LoJack).")) return;
+      if (!confirm("¿Salís a repartir «" + (ruta.zoneName || "esta zona") + "»?\n\nLos clientes van a ver que su pedido está en camino y por dónde venís (GPS de este celular).")) return;
       S.ocupado.camino = true; render();
       tomarReparto(ruta).then(function () { GE.toast("¡Listo! Los clientes ya ven que su pedido está en camino."); })
         .catch(errorToast("No se pudo avisar que salís en camino.")).then(function () { S.ocupado.camino = false; render(); });
     },
     seguirCamino: function () {
       var ruta = rutaActual(), v = vivoId(ruta); if (!v) return;
-      VIVO.activos[v.id] = { routeId: ruta.id, zona: ruta.zoneName || "" }; vivoGuardarLS();
       var d = vivoDoc(v.id); if (d) d.set({ activo: true, finAt: null }, { merge: true }).catch(function () {});
-      VIVO.ultimo = null; vivoArrancar(); render();
+      VIVO.ultimo = null; vivoCompartir(ruta); render();
     },
     tomarPedido: function () {
       var ruta = rutaActual(), cli = clienteActual(); if (!ruta || !cli || S.ocupado.tomar) return;
@@ -1338,6 +1522,23 @@
       return obtenerUbicacion().then(function (l) { st.loc = l; st.locErr = null; }, function (e) { st.locErr = e.message; st.loc = null; })
         .then(function () { st.buscando = false; if (document.body.contains(m.el)) pintar(); });
     }
+    /* Mismos avisos que Ecommerce: marcar en tanda no enseña dónde vive nadie; y si está lejos de donde siempre se entrega, se pregunta. */
+    function revisarYEnviar() {
+      var ahoraMs = Date.now(), marca = {}, ultimaOtro = 0, d = dc();
+      Object.keys((d && d.inv) || {}).forEach(function (rid) { d.inv[rid].forEach(function (x) { if (x.clientId !== f.clientId && x.status === "delivered") ultimaOtro = Math.max(ultimaOtro, ts(x.deliveredAt)); }); });
+      var hace = Math.round((ahoraMs - ultimaOtro) / 1000);
+      if (ultimaOtro && hace >= 0 && hace < GEU.TANDA_SEG) {
+        marca.marcaTanda = true;
+        if (!confirm("Marcaste otra entrega hace " + hace + " segundos.\n\nMarcá cada entrega en la puerta del cliente: así la app aprende dónde está y arma sola la ruta.\n\n¿Estás ahora con " + f.clientName + "?")) { st.loc = null; return pintar(); }
+      }
+      var u = GEU.de(f.clientId);
+      if (u && u.estado !== "amarillo" && GEU.sirve(st.loc)) {
+        marca.distClienteM = Math.round(GEU.metros(u, { lat: st.loc.latitude, lng: st.loc.longitude }));
+        if (marca.distClienteM > GEU.LEJOS_M && !confirm("Estás a " + GEU.textoMetros(marca.distClienteM) + " de donde siempre le entregamos a " + f.clientName + ".\n\nAceptar = ya le entregué · Cancelar = todavía no llegué.")) { st.loc = null; return pintar(); }
+      }
+      st.marca = Object.keys(marca).length ? marca : null;
+      enviar();
+    }
     function enviar() {
       var c = calc();
       if (!habilitado(c)) return;
@@ -1351,11 +1552,13 @@
       confirmarEntrega({
         ids: ids, deliveryType: st.tipo === "parcial" ? "partial" : "total", pago: payment, loc: st.loc,
         survey: { punctualityRating: st.est.p, serviceRating: st.est.s, overallRating: st.est.o },
-        fotosCheque: st.metodos.check ? st.fotos.check : [], fotosTransfer: st.metodos.transfer ? st.fotos.transfer : []
+        fotosCheque: st.metodos.check ? st.fotos.check : [], fotosTransfer: st.metodos.transfer ? st.fotos.transfer : [], marca: st.marca || null
       }).then(function (r) {
+        GEU.registrar(f.clientId, f.clientCode, st.loc, !!(st.marca && st.marca.marcaTanda)).catch(function (e) { console.warn("No se pudo grabar la ubicación del cliente", e); });
         if (r.pendiente) GE.toast("Sin señal: la entrega quedó guardada en el celular y se envía sola cuando vuelva la conexión.", "info");
         else GE.toast(ids.length > 1 ? r.appliedInvoices + " entregas, cobro y trazabilidad guardados." : st.loc ? "Entrega, cobranza y ubicación guardadas." : "Entrega y cobranza guardadas sin ubicación.");
         m.cerrar(); alCambiar();
+        if (!facturasRuta(f.routeId).some(function (x) { return x.clientId === f.clientId && x.status === "pending"; })) { avisarEntregado(f.routeId, f.clientId); pedirFirma(f.routeId, f.clientId); }
       }).catch(function (e) {
         console.error(e); st.guardando = false; st.error = (e && e.message) || "No se pudo guardar la entrega.";
         GE.toast(st.error, "error"); if (document.body.contains(m.el)) pintar();
@@ -1393,15 +1596,15 @@
         if (!st.motivo) return;
         if (st.motivo === "other" && !st.motivoNotas.trim()) { GE.toast("Describí el motivo del rechazo.", "error"); return; }
         st.rechazando = true; st.error = null; pintar();
-        rechazarFactura(f, st.motivo, st.motivoNotas.trim()).then(function () { GE.toast("Rechazo del cliente guardado."); m.cerrar(); alCambiar(); })
+        rechazarFactura(f, st.motivo, st.motivoNotas.trim()).then(function () { GE.toast("Rechazo del cliente guardado."); m.cerrar(); alCambiar(); if (!facturasRuta(f.routeId).some(function (x) { return x.clientId === f.clientId && x.status === "pending"; })) { avisarEntregado(f.routeId, f.clientId); pedirFirma(f.routeId, f.clientId); } })
           .catch(function (e) { st.rechazando = false; st.error = e.message || "No se pudo guardar el rechazo."; GE.toast(st.error, "error"); pintar(); });
         return;
       }
       if (d === "confirmar") {
         if (st.guardando) return;
-        if (st.loc || st.locErr) return enviar();
+        if (st.loc || st.locErr) return revisarYEnviar();
         st.buscando = true; pintar();
-        obtenerUbicacion().then(function (l) { st.loc = l; st.buscando = false; enviar(); }, function (err) { st.locErr = err.message; st.buscando = false; pintar(); });
+        obtenerUbicacion().then(function (l) { st.loc = l; st.buscando = false; revisarYEnviar(); }, function (err) { st.locErr = err.message; st.buscando = false; pintar(); });
       }
     });
     m.el.addEventListener("input", function (e) {
@@ -1512,7 +1715,10 @@
     S.ocupado.recibo = true; render();
     var ms = Date.now(), numero = "RC-" + ms, emitido = new Date(ms).toISOString();
     var nombre = numero + "-recibo-" + slug(cli.businessName) + "-" + ruta.serviceDate + ".pdf";
-    pdfRecibo(ruta, cli, fs, numero, emitido).then(function (r) {
+    var conFirma = fs.filter(function (f) { return f.firmaUrl; })[0];
+    (conFirma ? GEFirma.dataUrl(conFirma.firmaUrl) : Promise.resolve(null)).then(function (img) {
+      return pdfRecibo(ruta, cli, fs, numero, emitido, img ? { img: img, texto: GEFirma.texto(conFirma) } : null);
+    }).then(function (r) {
       var out = salidaPdf(r.doc, nombre, compartir, "Recibo " + numero);
       return GE.guardarArchivo(out.blob, "recibos", nombre).then(function (fileUrl) {
         var id = GE.nuevoId();
@@ -1555,6 +1761,7 @@
   // ---------------- Inicio ----------------
   render();
   GE.anonimo().then(function () {
+    GEU.cargar().then(function (ok) { ubicListas = ok; if (ok && paso() === 3) render(); });
     var pDia = cargarDia(S.fecha).then(function () { if (paso() === 1) render(); }).catch(errorToast("No se pudo cargar el resumen del día."));
     return listDrivers().then(function () {
       var chofer = Number(Q.get("chofer"));
@@ -1567,6 +1774,7 @@
         var z = ruta && listZones().filter(function (x) { return x.routeId === ruta; })[0];
         if (z) {
           S.route = ruta; S.fecha = z.serviceDate;
+          cargarLinks(rutaActual());
           if (cliente && facturasRuta(ruta).some(function (f) { return f.clientId === cliente; })) S.client = cliente;
         }
         render();
