@@ -16,6 +16,10 @@
 <script src="../lib/xlsx-0.20.3.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="comun.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="ubicaciones.js"></script>
+<script src="hoja-ruta.js"></script>
 <style>
   .ad { display: flex; min-height: 100vh; }
   .sb { width: 256px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-fg); position: sticky; top: var(--banda, 0px); height: calc(100vh - var(--banda, 0px)); display: flex; flex-direction: column; transition: width .18s ease; overflow: hidden; z-index: 60; }
@@ -604,6 +608,7 @@
     ["#/operacion", "Operación", '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'],
     ["#/carga-masiva", "Carga masiva", '<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>'],
     ["#/asignar-zonas", "Asignar zonas", '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'],
+    ["#/hoja-ruta", "Hoja de ruta", '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>'],
     ["#/seguimiento", "Seguimiento", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
     ["#/clientes", "Clientes y cuentas", '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>'],
     [conPrueba("chofer.html"), "Entregas de choferes", '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.6a1 1 0 0 0-.2-.6L18.3 8.4a1 1 0 0 0-.8-.4H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>']
@@ -627,7 +632,7 @@
   document.getElementById("sbSalir").onclick = function () { GE.salir(); };
   document.getElementById("btnActualizar").onclick = function () { invalidar(); _pCat = null; _pCli = null; CAT.clients = null; CAT.cli = {}; render(); GE.toast("Datos actualizados.", "info"); };
 
-  var VISTAS = { "": vResumen, "operacion": vOperacion, "carga-masiva": vCarga, "asignar-zonas": vAsignar, "seguimiento": vSeguimiento, "clientes": vClientes };
+  var VISTAS = { "": vResumen, "operacion": vOperacion, "carga-masiva": vCarga, "asignar-zonas": vAsignar, "hoja-ruta": vHojaRuta, "seguimiento": vSeguimiento, "clientes": vClientes };
   function rutaActual() { var r = location.hash.replace(/^#\/?/, "").split("?")[0]; return VISTAS[r] ? r : ""; }
   function render() {
     var r = rutaActual();
@@ -911,8 +916,20 @@
     }).catch(function (e) { if (vigente()) el.innerHTML = errorBox(e); });
   }
 
+  // ================= Hoja de ruta automática (hoja-ruta.js, 2026-12-31) =================
+  function vHojaRuta(el, vigente) {
+    GEHojaRuta(el, vigente, { S: S, datosDia: datosDia, refrescar: refrescar, cargando: cargando, vacio: vacio, errorBox: errorBox, kpi: kpi, opciones: opciones,
+      irAFecha: function (f) { if (fechaValida(f)) { S.fecha = f; sincronizarUrl(); render(); } } });
+  }
+
   // ================= 6.7 Seguimiento =================
   function selectorMes(id, val) { return '<div style="max-width:220px"><label for="' + id + '">Mes</label><input type="month" id="' + id + '" value="' + val + '"></div>'; }
+  function verFirma(f) {
+    GE.urlArchivo(f.firmaUrl).then(function (u) {
+      if (!u) { GE.toast("No se encontró la firma.", "error"); return; }
+      GE.modal({ titulo: "Firma del cliente", html: '<p class="muted" style="margin-top:0">' + esc(f.clientName) + ' · Factura ' + esc(f.invoiceNumber) + '</p><img src="' + esc(u) + '" alt="Firma del cliente" style="width:100%;background:#fff;border-radius:.8rem"><p class="small muted">Firmó ' + esc(f.firmaAclaracion || "el cliente") + ' · ' + esc(GE.fechaHora(f.firmaHora)) + '</p>' });
+    }).catch(function (e) { console.error(e); GE.toast("No se pudo abrir la firma.", "error"); });
+  }
   function vSeguimiento(el, vigente) {
     datosMes(S.mes).then(function (M) {
       if (!vigente()) return;
@@ -941,10 +958,13 @@
               var ub = x.deliveredLatitude != null && x.deliveredLongitude != null
                 ? '<a href="https://www.google.com/maps?q=' + x.deliveredLatitude + ',' + x.deliveredLongitude + '" target="_blank" rel="noopener">Geolocalizado · Ver mapa</a><div class="st">Ubicación guardada' + (x.deliveredAccuracyMeters != null ? ' · ± ' + Math.round(x.deliveredAccuracyMeters) + ' m' : "") + '</div>'
                 : (x.status === "delivered" ? '<span class="st">Sin ubicación</span>' : "—");
+              if (x.distClienteM > GEU.LEJOS_M) ub += '<div class="st" style="color:var(--amber)">Marcada a ' + GEU.textoMetros(x.distClienteM) + ' del lugar habitual</div>';
+              if (x.firmaUrl) ub += '<button class="btn btn-outline btn-sm" data-firma="' + x.id + '" style="margin-top:.3rem">Ver firma</button>';
               var g = notaGeneral(x);
               return '<tr><td><b>' + esc(x.invoiceNumber) + '</b><div class="st">' + esc(x.clientName) + '</div>' + linkChofer(x) + '</td><td>' + esc(x.zoneName || "") + '<div class="st">' + esc(x.driverName || "Sin chofer") + '</div></td><td class="num nowrap">' + money(x.amount) + '</td><td>' + est + '</td><td class="nowrap">' + (x.deliveredAt ? esc(GE.fechaHora(x.deliveredAt)) : "Pendiente") + '</td><td>' + ub + '</td><td class="nowrap">' + (g ? g.toFixed(1) + "/5" : '<span class="st">Sin encuesta</span>') + '</td></tr>';
             }).join("") + '</tbody></table></div>' : '<div style="margin-top:.75rem">' + vacio("No hay facturas que coincidan con los filtros.") + '</div>') +
           (f.length > vis.length ? '<div style="text-align:center;margin-top:.75rem"><button class="btn btn-outline" id="sMas">Mostrar 40 facturas más</button></div>' : "");
+        box.querySelectorAll("[data-firma]").forEach(function (b) { b.onclick = function () { verFirma(vis.filter(function (x) { return String(x.id) === b.dataset.firma; })[0]); }; });
         var qIn = box.querySelector("#sQ");
         qIn.oninput = function () { S.seg.q = qIn.value; S.seg.lim = 40; var pos = qIn.selectionStart; pintaTabla(); var n2 = el.querySelector("#sQ"); n2.focus(); n2.setSelectionRange(pos, pos); };
         box.querySelector("#sE").onchange = function (e) { S.seg.estado = e.target.value; S.seg.lim = 40; pintaTabla(); };
