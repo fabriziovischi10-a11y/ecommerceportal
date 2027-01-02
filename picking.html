@@ -160,6 +160,9 @@ body.ver-scan #scanbar{display:block}
 #cam.on{display:flex}
 #cam video{flex:1;width:100%;object-fit:cover;min-height:0}
 #cam .marco{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid var(--amarillo);border-radius:16px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+/* linterna (2027-01-02) */
+#cam .luz{position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top,0px));min-height:64px;min-width:64px;padding:0 18px;border-radius:32px;border:2px solid rgba(255,255,255,.55);background:rgba(8,20,48,.82);color:#fff;font-weight:800;font-size:1.05rem}
+#cam .luz[hidden]{display:none}#cam .luz.on{background:var(--amarillo);border-color:var(--amarillo);color:#0b1b3d}
 #cam .pie{padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;background:#081430}
 /* supervisión */
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:10px -16px 12px;padding:0 16px;scrollbar-width:none}
@@ -284,7 +287,7 @@ body.ver-scan #scanbar{display:block}
   <input id="scan" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="Escaneá el producto">
   <button class="btn" data-a="teclado" id="btn-tec" aria-label="Escribir el código" title="Escribir el código a mano"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 15h10"/></svg></button>
 </div></div>
-<div id="cam"><video id="cam-v" playsinline muted></video><div class="marco"></div>
+<div id="cam"><video id="cam-v" playsinline muted></video><div class="marco"></div><button class="luz" id="cam-luz" data-a="luz" aria-pressed="false" hidden>🔦 Flash</button>
   <div class="pie"><span class="muted small" style="flex:1">Apuntá al código de barras</span><button class="btn btn-lg" data-a="cerrar-cam">Cerrar</button></div></div>
 <div id="flash"></div>
 <div class="toasts" id="toasts"></div>
@@ -895,7 +898,7 @@ function reanudar(){const x=pedidoActual();if(!x)return;const tm=tiempos(x.pasil
 /* =====================================================================
    CONTROL A CIEGAS (2026-11-16) · hoy una sola etapa (Control 1). Modelo de datos: ver el comentario del principio.
    ===================================================================== */
-const CTLP={id:"control",nombre:"Control",color:"#b78cff",orden:0,ubicacion:"Control a ciegas de los pedidos piqueados"};
+const CTLP={id:"control",nombre:"Control",color:"#b78cff",orden:0,ubicacion:"Doble verificación de los pedidos piqueados"};
 const CTL_ETAPAS=["c1"];   // para sumar el CONTROL 2 más adelante: ["c1","c2"] (etapa "control2", mismo formato); lo demás recorre esta lista
 const ctlEtNom=s=>"control"+s.slice(1);   // "c1" → "control1"
 const ctlEtTxt=s=>CTL_ETAPAS.length>1?"Control "+s.slice(1):"Control";
@@ -928,14 +931,14 @@ function ctlResumenDe(cs){const R=Object.values((cs&&cs.lineas)||{}),n=a=>R.filt
 
 /* ingreso: tarjeta destacada «Control» y elegir controlador */
 function ctlTarjeta(){const n=ctlEspera().length;
-  return'<button class="pas ctl-card" style="--c:var(--violeta)" data-a="ctl-ir"><span class="n">✓ Control</span><span class="u">Control a ciegas de los pedidos ya piqueados</span><span class="cnt"><b>'+n+'</b>'+(n===1?"pedido esperando control":"pedidos esperando control")+'</span></button>'}
+  return'<button class="pas ctl-card" style="--c:var(--violeta)" data-a="ctl-ir"><span class="n">✓ Control</span><span class="u">Doble verificación de los pedidos ya piqueados</span><span class="cnt"><b>'+n+'</b>'+(n===1?"pedido esperando control":"pedidos esperando control")+'</span></button>'}
 function vCtlIntegrantes(){const I=Object.keys(ctlInts()).map(id=>Object.assign({id},ctlInts()[id])).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
   return'<button class="btn btn-ghost btn-sm" data-a="ir" data-v="ingreso">‹ Volver</button><div class="paso" style="margin-top:6px">Paso 2 de 2 · Control</div><h1>¿Quién controla?</h1>'
     +(I.length?'<div class="lista">'+I.map(i=>'<button class="item" style="--c:var(--violeta)" data-a="ctl-elegir" data-id="'+esc(i.id)+'"><span class="av">'+esc(iniciales(i.nombre))+'</span><span class="tx"><span class="t">'+esc(i.nombre)+(i.prueba?'<span class="prueba">prueba</span>':"")+'</span></span><span aria-hidden="true">›</span></button>').join("")+'</div>'
       :'<div class="vacio" style="margin-top:12px">Todavía no hay controladores.<br>Pedile al supervisor que te agregue en Supervisión → Integrantes → Controladores.</div>')}
 /* lista de pedidos esperando control */
 function vCtlPedidos(){const yo=ST.yo,L=ctlEspera();
-  let h='<div class="paso" style="color:#d9c4ff">Control a ciegas</div><h1>Pedidos para controlar</h1>';
+  let h='<div class="paso" style="color:#d9c4ff">Doble verificación</div><h1>Pedidos para controlar</h1>';
   const pie='<div style="text-align:center;margin-top:28px"><button class="btn btn-ghost btn-sm muted" data-a="super">Supervisión</button></div>';
   if(!ST.cargado.ped)return h+'<div class="vacio">Cargando pedidos…</div>';
   if(!L.length)return h+'<div class="vacio" style="margin-top:12px"><div style="font-size:2rem">✓</div>No hay pedidos esperando control.<br>Apenas un pickeador confirma un producto, el pedido aparece acá y ya podés controlar lo piqueado.</div>'+pie;
@@ -1002,7 +1005,7 @@ document.addEventListener("input",e=>{if(e.target&&e.target.id==="ctl-q")ctlFilt
 /* CÓDIGO INTERNO (2026-11-17): si el producto no tiene código de barras, hay que escribir su código interno para confirmarlo o contarlo */
 function pedirCodInterno(l,ok,aviso){let v="";
   const m=modal(aviso?"Aprender código de barras":"Ingresá el código interno",'<div style="font:800 1.15rem/1.25 var(--f-disp);margin:0 0 .3rem">'+esc(l.d)+'</div><p class="small muted" style="margin:0">'+(aviso||"Este producto no tiene código de barras. Buscá el código interno en la etiqueta o en la caja y escribilo.")+'</p>'
-    +'<div class="qsel"><input id="ci-n" inputmode="none" autocomplete="off" placeholder="Código interno" aria-label="Código interno" style="font-size:1.6rem"></div><div id="ci-err" class="small" style="color:var(--rose);min-height:1.2em;text-align:center"></div>'
+    +'<div class="qsel" style="grid-template-columns:1fr"><input id="ci-n" inputmode="none" autocomplete="off" placeholder="Código interno" aria-label="Código interno" style="font-size:1.6rem"></div><div id="ci-err" class="small" style="color:var(--rose);min-height:1.2em;text-align:center"></div>'
     +'<div class="teclado">'+[1,2,3,4,5,6,7,8,9].map(d=>'<button class="btn" data-k="'+d+'">'+d+'</button>').join("")+'<button class="btn" data-k="c" style="font-size:.95rem">Borrar</button><button class="btn" data-k="0">0</button><button class="btn" data-k="b" aria-label="Borrar un número">⌫</button></div>'
     +'<button class="btn btn-ghost btn-sm" id="ci-tec" style="margin-top:6px">Usar el teclado del celular (letras)</button>'
     +'<div class="m-acc"><button class="btn btn-lg" data-a="m-cerrar">Cancelar</button><button class="btn btn-lg btn-success" id="ci-ok" disabled>Confirmar</button></div>',{fijo:true});
@@ -1218,7 +1221,7 @@ function ctlPedidosConControl(){const F=Object.assign({},ST.archivo||{},ST.pedid
 function sControles(){if(ST.archivo==null&&!ST.archivoCargando)cargarArchivo();
   const T=ctlPedidosConControl(),L=T.slice(0,40);
   let h='<div class="card"><div class="fila entre"><span class="small muted">'+(ST.archivoCargando||ST.archivo==null?"Cargando pedidos archivados…":pl(T.length,"pedido con control","pedidos con control")+(T.length>40?" · se ven los 40 más nuevos":"")+" (activos y archivados)")+'</span><button class="btn btn-sm btn-primary" data-a="ctl-excel"'+(T.length?"":" disabled")+'>Exportar a Excel</button></div>'
-    +'<p class="small muted" style="margin:.4rem 0 0">Control a ciegas: el controlador no ve lo piqueado antes de contar. <b>Corregido</b> = cambió lo piqueado a lo que contó · <b>Con diferencia</b> = lo dejó como estaba.</p></div>';
+    +'<p class="small muted" style="margin:.4rem 0 0">Doble verificación: el controlador no ve lo piqueado antes de contar. <b>Corregido</b> = cambió lo piqueado a lo que contó · <b>Con diferencia</b> = lo dejó como estaba.</p></div>';
   if(!L.length)return h+'<div class="vacio" style="margin-top:10px">Todavía no hay pedidos controlados ni esperando control.</div>';
   return h+L.map(x=>{const c=x.control||{},Fi=ctlFilas(x),SB=[];
     const et=CTL_ETAPAS.map(s=>{const cs=c[s];if(!cs||!cs.inicio)return'<div class="small muted">'+esc(ctlEtTxt(s))+': sin empezar</div>';const tm=tiempos(cs),r=ctlResumenDe(cs);
@@ -1231,7 +1234,7 @@ function sControles(){if(ST.archivo==null&&!ST.archivoCargando)cargarArchivo();
         +'<td class="num"><b>'+fN(f.l.tomado)+'</b></td><td class="small wr">'+(f.cor.map(z=>esc(z.por||"?")+': '+fN(z.antes)+' → '+fN(z.despues)+' <span class="muted">'+esc(fHM(z.at))+'</span>').join("<br>")||'<span class="muted">—</span>')+'</td></tr>').join("")+'</tbody></table></div>'
       +(SB.length?'<div class="small" style="margin-top:8px;color:var(--rose)"><b>Sobrantes no pedidos:</b> '+SB.map(o=>esc(o.d||o.cod)+' ('+fN(o.cantidad)+' u · '+esc(o.por||"")+')').join(" · ")+'</div>':"")+'</div>'}).join("")}
 function ctlIntegrantesCard(){const I=Object.keys(ctlInts()).map(id=>Object.assign({id},ctlInts()[id])).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre)));
-  return'<div class="card" style="margin-bottom:10px;border-left:6px solid var(--violeta)"><div class="fila entre"><h3 style="margin:0">Controladores</h3><span class="small muted">'+pl(I.length,"controlador","controladores")+'</span></div><p class="small muted" style="margin:.2rem 0 .4rem">Hacen el control a ciegas de los pedidos piqueados (tarjeta «Control» del ingreso).</p>'
+  return'<div class="card" style="margin-bottom:10px;border-left:6px solid var(--violeta)"><div class="fila entre"><h3 style="margin:0">Controladores</h3><span class="small muted">'+pl(I.length,"controlador","controladores")+'</span></div><p class="small muted" style="margin:.2rem 0 .4rem">Hacen la doble verificación de los pedidos piqueados (tarjeta «Control» del ingreso).</p>'
     +(I.map(i=>'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border)"><span>'+esc(i.nombre)+(i.prueba?'<span class="prueba">prueba</span>':"")+'</span><span class="fila"><button class="btn btn-sm" data-a="ctl-int-ed" data-id="'+esc(i.id)+'">Editar</button><button class="btn btn-sm btn-ghost" style="color:var(--rose)" data-a="ctl-int-del" data-id="'+esc(i.id)+'">Quitar</button></span></div>').join("")||'<p class="small muted">Sin controladores.</p>')
     +'<div class="fila" style="margin-top:8px;flex-wrap:nowrap"><input id="ni-ctl" placeholder="Nombre del nuevo controlador" data-enter="ctl-int-add" data-p="ctl"><button class="btn btn-primary" data-a="ctl-int-add" data-p="ctl">Agregar</button></div></div>'}
 /* Tiempos: rendimiento de los controladores (mismo período; el filtro de pasillo no aplica) */
@@ -1269,9 +1272,19 @@ let CAM=null;
 async function abrirCamara(){if(!("BarcodeDetector" in window)){toast("Este teléfono no lee códigos con la cámara. Usá el lector o escribí el código.","info");return}
   try{const sop=await BarcodeDetector.getSupportedFormats(),fm=["ean_13","ean_8","code_128","upc_a"].filter(f=>sop.includes(f));
     const det=new BarcodeDetector(fm.length?{formats:fm}:undefined),st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-    const v=$("#cam-v");v.srcObject=st;await v.play();CAM={st,det,on:true};$("#cam").classList.add("on");actualizarScanbar();
+    const v=$("#cam-v");v.srcObject=st;await v.play();CAM={st,det,on:true};$("#cam").classList.add("on");actualizarScanbar();prepararLuz();
     const loop=async()=>{if(!CAM||!CAM.on)return;try{const r=await det.detect(v);if(r&&r.length){const c=r[0].rawValue;cerrarCamara();procesarCodigo(c);return}}catch(e){}setTimeout(loop,140)};loop()}
   catch(e){cerrarCamara();toast("No se pudo abrir la cámara: "+(e.message||e),"err")}}
+/* LINTERNA (2027-01-02): botón grande en la cámara; queda como la dejó cada uno (celular) para el próximo escaneo. Solo aparece si la cámara tiene flash.
+   «Subir volumen» también la prende en los equipos que le pasan esa tecla a la página; Chrome en Android normalmente se la queda. */
+const pistaLuz=()=>CAM&&CAM.st.getVideoTracks()[0];
+async function ponerLuz(on,avisar){const t=pistaLuz();if(!t)return;
+  try{await t.applyConstraints({advanced:[{torch:on}]});if(!CAM)return;CAM.luz=on;const b=$("#cam-luz");b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));b.textContent=on?"🔦 Flash prendido":"🔦 Flash"}
+  catch(e){console.warn("linterna",e);if(avisar)toast("No se pudo prender el flash","err")}}
+function prepararLuz(){const t=pistaLuz(),b=$("#cam-luz");let hay=false;try{hay=!!(t&&t.getCapabilities&&t.getCapabilities().torch)}catch(e){}
+  b.hidden=!hay;b.classList.remove("on");b.setAttribute("aria-pressed","false");b.textContent="🔦 Flash";if(hay&&LS.get("pk-luz",false))ponerLuz(true)}
+function cambiarLuz(){if(!CAM||$("#cam-luz").hidden)return;const on=!CAM.luz;LS.set("pk-luz",on);return ponerLuz(on,true)}
+document.addEventListener("keydown",e=>{if((e.key==="AudioVolumeUp"||e.key==="VolumeUp")&&CAM&&!e.repeat){e.preventDefault();cambiarLuz()}});
 function cerrarCamara(){if(CAM){CAM.on=false;try{CAM.st.getTracks().forEach(t=>t.stop())}catch(e){}CAM=null}$("#cam").classList.remove("on");actualizarScanbar()}
 
 /* =====================================================================
@@ -1436,9 +1449,9 @@ function sWms(){
   const AP=Object.values(w.aprendidos||{}).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   h+='<div class="card" style="margin-top:10px"><h3>Códigos de barras aprendidos ('+AP.length+')</h3><p class="small muted" style="margin-top:0">Cuando un pickeador o controlador escanea un código que la app no conoce con un producto sin código de barras seleccionado, la app lo aprende después de que confirme el código interno.</p>'
     +(AP.length?AP.slice(0,50).map(x=>'<div class="small" style="padding:4px 0;border-bottom:1px solid var(--border)"><b class="mono">'+esc(x.c)+'</b> '+esc(x.d||"")+'<br><span class="muted">📚 <span class="mono">'+esc(x.ean)+'</span> · '+esc(x.por||"")+' ('+esc(x.donde||"")+') · '+esc(fHora(x.at))+'</span></div>').join(""):'<p class="small muted" style="margin:0">Todavía no se aprendió ninguno.</p>')+'</div>';
-  h+='<div class="card" style="margin-top:10px"><h3>Productos nuevos del WMS ('+L.length+')</h3>'+(L.length
-    ?'<p class="small muted" style="margin-top:0">El pasillo se deduce por la descripción (productos parecidos del catálogo). Si está mal, cambialo acá: vale para los próximos Excel del TMS.'+(sinP?' <b style="color:var(--amber)">'+pl(sinP,"producto sin pasillo","productos sin pasillo")+'.</b>':"")+'</p>'
-      +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+(((ST.cat||{})[x.k]||[])[0]?'<span style="color:var(--green,#22c55e)">✓ cód. barras '+esc(ST.cat[x.k][0])+'</span> · ':'<span style="color:var(--amber)">sin cód. barras</span> · ')+(x.noGestion?'<span style="color:var(--rose)">⚠ este código no está en la gestión (en el WMS figura con otro código)</span> · ':"")+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
+  h+='<div class="card" style="margin-top:10px"><h3>Productos nuevos ('+L.length+')</h3>'+(L.length
+    ?'<p class="small muted" style="margin-top:0">Llegan solos del WMS o de una guía cargada en el TMS. El pasillo sale del rubro o de productos parecidos. Si está mal, cambialo acá: vale para los próximos Excel del TMS.'+(sinP?' <b style="color:var(--amber)">'+pl(sinP,"producto sin pasillo","productos sin pasillo")+'.</b>':"")+'</p>'
+      +L.map(x=>{const pa=pasAct(x);return'<div class="fila entre" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap;gap:8px"><span class="small" style="min-width:0"><b class="mono">'+esc(x.c||x.k)+'</b> '+esc(x.d||"")+'<br><span class="muted">'+(((ST.cat||{})[x.k]||[])[0]?'<span style="color:var(--green,#22c55e)">✓ cód. barras '+esc(ST.cat[x.k][0])+'</span> · ':'<span style="color:var(--amber)">sin cód. barras</span> · ')+(x.origen==="guia"?'<b>Llegó en una guía</b>'+(x.guia?' · '+esc(x.guia):"")+(x.por?' · la cargó '+esc(x.por):""):x.noGestion?'<span style="color:var(--rose)">⚠ este código no está en la gestión (en el WMS figura con otro código)</span> · ':"")+esc(x.ubic||"")+(x.desde?' · desde '+esc(fHora(x.desde)):"")+'</span></span>'
         +'<select data-a2="wms-pas" data-k="'+esc(x.k)+'" aria-label="Pasillo de '+esc(x.d||x.k)+'" style="width:140px;min-height:38px;flex:none'+(pa==="sinpasillo"?";border-color:var(--amber)":"")+'"><option value=""'+(pa==="sinpasillo"?" selected":"")+'>Sin pasillo</option>'+P.map(p=>'<option value="'+esc(p.id)+'"'+(pa===p.id?" selected":"")+'>'+esc(p.nombre)+'</option>').join("")+'</select></div>'}).join("")
     :'<p class="small muted">Todavía no apareció ningún producto nuevo.</p>')+'</div>';
   return h}
@@ -1773,6 +1786,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     case"tz-sub":ST.tzSub=b.dataset.v;render();break;
     case"camara":abrirCamara();break;
     case"cerrar-cam":cerrarCamara();break;
+    case"luz":cambiarLuz();break;
     case"teclado":{const s=$("#scan");ST.tecleando=s.inputMode!=="numeric";s.inputMode=ST.tecleando?"numeric":"none";s.placeholder=ST.tecleando?"Escribí el código y Enter":"Escaneá el producto";b.classList.toggle("btn-primary",ST.tecleando);s.blur();setTimeout(()=>s.focus(),50);break}
     case"super":pedirPin();break;
     case"sup-logout":supCerrarSesion();break;
