@@ -276,6 +276,9 @@ td.wrap{max-width:320px;overflow-wrap:anywhere}
 .flt input,.flt select{background:var(--panel);border:1px solid var(--line-2);border-radius:10px;padding:7px 10px;min-width:0;font-size:14px}
 .flt .q{flex:1 1 240px}
 .tile.todo{grid-column:1/-1}
+.opchip{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;min-height:44px;margin-left:auto;padding:2px 10px;border:0;background:none;color:#fff;font:inherit;font-size:13px;line-height:1.25;cursor:pointer;border-radius:10px;max-width:38vw}.opchip b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.opchip span{font-size:12px;text-decoration:underline;opacity:.85}.opchip:hover{background:rgba(255,255,255,.1)}.opchip+#topRight{margin-left:0!important}
+#opVelo{position:fixed;inset:0;z-index:99990;display:grid;place-items:center;padding:16px;background:#14204a;overflow:auto}.opc{width:min(400px,100%);display:grid;gap:6px;padding:24px;border-radius:18px;background:#fff;color:#1b2438}.opc h2{margin:0;font-size:22px;color:#1b2438}.opc p{margin:0 0 8px;color:#4a5670;font-size:14px}.opc label{font-weight:700;font-size:14px;margin-top:6px;display:block}.opc input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #9aa6bf;border-radius:10px;background:#fff;color:#1b2438}.opc input:focus{outline:3px solid #2f6bd1;outline-offset:1px}.opc .ope{color:#b3160f;font-weight:700;min-height:1.4em;margin:6px 0 2px}.opc .btn{width:100%;justify-content:center;min-height:46px}.opc .btn:not(.pri){background:#eef2fa;color:#26396f;border-color:#c9d3e8}
+.regq{width:100%;font:inherit;padding:11px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.06);color:inherit}.opu{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .gxr{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.gxr>div{min-width:0;overflow-wrap:anywhere}.gxl .btn:disabled,.gxbar .btn:disabled{opacity:.55}.gxr .sub{display:block}.gxr.on{background:color-mix(in srgb,var(--c-log) 10%,transparent)}
 .gxck{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.gxck input{width:22px;height:22px;flex:none;accent-color:var(--c-log)}.gxbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-top:1px solid var(--line)}
 @media (max-width:760px){.gxr{grid-template-columns:minmax(0,1fr) auto}.gxr .gxb{grid-column:1}.gxr .btn{grid-column:2;grid-row:1/span 3}}
@@ -1013,10 +1016,11 @@ const UI={route:"inicio",fecha:today(),semana:monday(today()),progTab:"pv",carga
   nov:{desde:addD(today(),-30),hasta:"",canal:"Preventa",tipo:"",estado:"",ctrl:"",sal:"",q:""},
   cli:{zona:"",sin:""},q:{portones:"",personal:"",flota:"",choferes:"",zonas:"",sucursales:"",clientes:"",loc:""}};
 let db=null,user=null,uid=null,downloads=null,canWrite=true,ready=false;
-/* 2027-01-02: usuarios que en la Torre tienen el TMS limitado a «Cargar guías de Excel». SOLO = null (ve todo) o "guias". */
+/* 2027-01-02: usuarios que en la Torre tienen el TMS limitado a «Cargar guías de Excel» y «Bajar guía». SOLO = null (ve todo) o "guias". */
 let SOLO=null;
-const SOLO_ACC=new Set(["pk-imp","pk-ref","pk-ver","pk-reimp","pk-lib","gx-quitar"]),SOLO_DATOS=["zonas","sucursales","salidas","guias"];
+const SOLO_ACC=new Set(["pk-imp","pk-ref","pk-ver","pk-reimp","pk-lib","gx-quitar","gx-ref","gx-ck","gx-todas","gx-bajarg","gx-bajar"]),SOLO_DATOS=["zonas","sucursales","salidas","guias"];
 const accesoListo=(window.PortalAcceso?PortalAcceso.listo:Promise.resolve(null)).then(yo=>{
+  opIniciar(yo);
   if(!yo||!yo.secciones||!yo.secciones.length)return;
   SOLO="guias";document.body.classList.add("solo-guias");
   document.querySelector(".brand").setAttribute("href","#pkguias");UI.route="pkguias";topBar();render()});
@@ -2061,7 +2065,7 @@ const PK_DB="https://portal-logistica-2c88c-default-rtdb.firebaseio.com/picking"
 const PK={st:{},t:{},maestro:null,busy:{}};
 const pkKey=c=>String(c==null?"":c).trim().replace(/[.#$\[\]\/]/g,"_");
 const pkJ=async(path,opt)=>{const r=await fetch(PK_DB+path+".json",opt);if(!r.ok)throw new Error("No se pudo "+(opt&&opt.method?"guardar":"leer")+" picking ("+r.status+")");return r.json()};
-const pkQuien=()=>{try{const u=firebase.auth().currentUser;return(u&&(u.displayName||u.email))||uid||"TMS"}catch(e){return"TMS"}};
+const pkQuien=()=>{if(OPER)return OPER.nombre;try{const u=firebase.auth().currentUser;return(u&&(u.displayName||u.email))||uid||"TMS"}catch(e){return"TMS"}};
 async function pkMaestro(){if(PK.maestro&&Date.now()-PK.maestro.t<10*60e3)return PK.maestro;
   const r=await Promise.all([pkJ("/catalogo/items"),pkJ("/pasillos")]);PK.maestro={t:Date.now(),cat:r[0]||{},pas:r[1]||{}};return PK.maestro}
 /* pasillo de un producto: primero "catA>catB", después "catA"; si no hay, "sinpasillo" (lo ve y reasigna el supervisor) */
@@ -2406,16 +2410,16 @@ function formPkImp(prev){let files=[],M=null,mErr="";
       if(eco){if(!d.ecoZonaId){ferr("Elegí la zona de Ecommerce.");return false}
         const zn=((PK_ECOZ||[]).find(x=>x[0]===d.ecoZonaId)||[])[1]||d.ecoZonaId,dest="Ecommerce · "+zn,id=prev?prev.id:"e_"+pkKey(d.ecoZonaId)+"_"+Date.now();
         const cab={huellas:nv.huellas,origen:"excel",canal:"Ecommerce",zonaId:null,ecoZonaId:d.ecoZonaId,zona:dest,sucursalId:null,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:guiasN().length?guiasN().slice(0,200):null,guiaNro:null};
-        if(!prev){await gxEsperar(id,cab,L);const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
-      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);UI.pk.t=0;pkCargarLista(true);
+        if(!prev){await gxEsperar(id,cab,L);gxReg("cargó el Excel",{id,zona:cab.zona,archivo:cab.archivo});const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
+      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);gxReg("re-envió el Excel",{id,zona:cab.zona,archivo:cab.archivo});UI.pk.t=0;pkCargarLista(true);
         MF.ok=(f.nuevo?"Pedido de Ecommerce enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+gxAviso(sinGuardar);
         if(UI.route!=="pkguias")location.hash="#pkguias";return}
       const z=d.modo!=="Sucursal";if(z&&!d.zonaId){ferr("Elegí la zona.");return false}if(!z&&!d.sucursalId){ferr("Elegí la sucursal.");return false}
       const gTxt=String(d.guiaNro||"").trim();if(!z&&!gTxt){ferr("Poné el número de guía de la sucursal.");return false}
       const dest=z?zonaT(d.zonaId):sucT(d.sucursalId),G=[...new Set((z?[]:gTxt.split(/[,;\s]+/).filter(Boolean)).concat(guiasN()))],id=prev?prev.id:(z?"z_"+pkKey(d.zonaId):"s_"+pkKey(d.sucursalId))+"_"+Date.now();
       const cab={huellas:nv.huellas,origen:"excel",canal:z?"Preventa":"Sucursales",zonaId:z?d.zonaId:null,zona:dest,sucursalId:z?null:d.sucursalId,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:G.length?G.slice(0,200):null,guiaNro:z?null:gTxt.slice(0,120)};
-      if(!prev){await gxEsperar(id,cab,L);const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
-      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);UI.pk.t=0;pkCargarLista(true);
+      if(!prev){await gxEsperar(id,cab,L);gxReg("cargó el Excel",{id,zona:cab.zona,archivo:cab.archivo});const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
+      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);gxReg("re-envió el Excel",{id,zona:cab.zona,archivo:cab.archivo});UI.pk.t=0;pkCargarLista(true);
       MF.ok=(f.nuevo?"Pedido enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+(f.nuevo?"":[f.nuevas?" · "+pl(f.nuevas,"línea nueva","líneas nuevas"):"",f.cambiadas?" · "+f.cambiadas+" con otra cantidad":"",f.quitadas?" · "+pl(f.quitadas,"quitada","quitadas"):""].join(""))+gxAviso(sinGuardar);
       if(UI.route!=="pkguias")location.hash="#pkguias"}});
 }
@@ -2532,7 +2536,7 @@ Object.assign(GACT,{
 GRP.pkbajar="inicio";MOD.pkbajar="m-hoja";PARENT.pkbajar="inicio";
 UI.pb={L:null,P:null,t:0,tp:0,err:"",busy:false,bajando:false,q:"",dia:"",ck:{}};
 const GX_DB=PK_DB.replace(/\/picking$/,"/guias_excel"),GX_MAX=8*1024*1024,GX_FILAS=150;
-const gxJ=async(path,opt)=>{const r=await fetch(GX_DB+path+".json",opt);if(!r.ok)throw new Error((opt?"no se pudo guardar":"no se pudo leer")+" ("+r.status+")");return r.json()};
+const gxJ=async(path,opt,consulta)=>{const r=await fetch(GX_DB+path+".json"+(consulta||""),opt);if(!r.ok)throw new Error((opt?"no se pudo guardar":"no se pudo leer")+" ("+r.status+")");return r.json()};
 const gxPasar=(blob,tr)=>new Response(blob.stream().pipeThrough(tr)).blob();
 const gxA64=blob=>new Promise((ok,mal)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(",")[1]||"");f.onerror=()=>mal(new Error("no se pudo leer el archivo"));f.readAsDataURL(blob)});
 function gxDe64(t){const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u])}
@@ -2553,7 +2557,7 @@ function gxComoPedidos(o){const R={};gxLista(o).forEach(x=>{const m={};(x.lineas
 const gxAviso=mal=>mal.length?" · OJO: no se pudo guardar el archivo para «Bajar guía» ("+mal.join(", ")+")":"";
 /** filas de la pantalla: los archivos guardados y, para los pedidos que no tienen ninguno, uno rearmado */
 function gxFilas(lista,peds){const R=[];
-  Object.keys(lista||{}).forEach(id=>Object.keys(lista[id]||{}).forEach(k=>{const a=lista[id][k],p=peds[id]||{};R.push({id,k,nombre:a.nombre||"guia.xls",zona:a.zona||pkDestN(p)||"",fecha:a.fecha||"",at:a.at||"",por:a.por||"",guias:a.guias||[],orden:p.ordenNro||"",tam:a.tam,gz:!!a.gz})}));
+  Object.keys(lista||{}).forEach(id=>Object.keys(lista[id]||{}).forEach(k=>{const a=lista[id][k],p=peds[id]||{};R.push({id,k,nombre:a.nombre||"guia.xls",zona:a.zona||pkDestN(p)||"",fecha:a.fecha||"",at:a.at||"",por:a.por||"",guias:a.guias||[],orden:p.ordenNro||"",baj:p.subido?p.creado:"",bajPor:p.subido?p.creadoPor:"",tam:a.tam,gz:!!a.gz})}));
   Object.values(peds||{}).filter(p=>p&&p.id&&p.origen==="excel"&&p.pasillos&&!(lista||{})[p.id]).forEach(p=>R.push({id:p.id,k:"",nombre:p.archivo||"guía",zona:pkDestN(p),fecha:p.fecha||"",at:p.creado||"",por:p.creadoPor||"",guias:p.guiasNro||(p.guiaNro?[p.guiaNro]:[]),orden:p.ordenNro||""}));
   return R.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||String(b.at).localeCompare(String(a.at)))}
 function gxCargar(force){const U=UI.pb;if(U.busy||(!force&&U.t&&Date.now()-U.t<60e3))return;U.busy=true;
@@ -2567,7 +2571,7 @@ function gxCargarPend(ms){const U=UI.pb;if(U.busyP||Date.now()-U.tp<ms)return;U.
 async function gxBajarGuias(ids){const U=UI.pb;if(U.bajando||!ids.length)return;U.bajando=true;render();let ok=0;const otros=[],mal=[];
   for(const id of ids){const x=(U.P||[]).find(p=>p.id===id),n=x?x.cab.zona||id:id,P="/pendientes/"+encodeURIComponent(id);
     try{const v=await gxJ(P);if(!v||!v.cab){otros.push(n);continue}
-      await pkGuardarPedido(id,Object.assign({},v.cab,{subido:v.at||"",subidoPor:v.por||""}),v.lineas||[]);ok++;
+      await pkGuardarPedido(id,Object.assign({},v.cab,{subido:v.at||"",subidoPor:v.por||""}),v.lineas||[]);ok++;gxReg("bajó la guía a picking",{id,zona:v.cab.zona,archivo:v.cab.archivo});
       await gxJ(P,{method:"DELETE"}).catch(e=>console.warn("ya está en picking; no se pudo sacar de la espera",e))}
     catch(e){console.error("bajar guía",id,e);mal.push(n)}}
   U.bajando=false;U.ck={};U.t=0;UI.pk.t=0;gxCargar(true);render();
@@ -2575,14 +2579,14 @@ async function gxBajarGuias(ids){const U=UI.pb;if(U.bajando||!ids.length)return;
 function gxQuitar(id){const x=(UI.pb.P||[]).find(p=>p.id===id);if(!x)return;
   confirmBox("Quitar guía sin bajar","Se quita la guía de <b>"+esc(x.cab.zona||"")+"</b> ("+esc(x.cab.archivo||"")+"). Todavía no fue a picking. Para volver a usarla hay que cargar el Excel de nuevo.","Quitar",async()=>{
     for(const c of["pendientes","lista","archivos"])await gxJ("/"+c+"/"+encodeURIComponent(id),{method:"DELETE"});
-    delete UI.pb.ck[id];UI.pb.t=0;UI.pb.P=UI.pb.P.filter(p=>p.id!==id);setTimeout(render,60)},"Guía quitada")}
+    delete UI.pb.ck[id];UI.pb.t=0;UI.pb.P=UI.pb.P.filter(p=>p.id!==id);gxReg("quitó la guía sin bajar",{id,zona:x.cab.zona,archivo:x.cab.archivo});setTimeout(render,60)},"Guía quitada")}
 const gxGuiasT=g=>(g||[]).slice(0,3).join(", ")+((g||[]).length>3?" y "+(g.length-3)+" más":"");
 const gxPasa=(q,dia,o)=>(!dia||o.fecha===dia)&&(!q||normH([o.zona,o.nombre,(o.guias||[]).join(" "),o.orden||"",o.por].join(" ")).includes(q));
 const gxDeP=x=>({zona:x.cab.zona,nombre:x.cab.archivo,guias:x.cab.guiasNro||[],fecha:x.cab.fecha,por:x.por});
 const gxTotal=x=>pl(new Set((x.lineas||[]).map(l=>l.c)).size,"producto","productos")+" · "+fN((x.lineas||[]).reduce((t,l)=>t+(Number(l.q)||0),0))+" u.";
 /** cartel en «Cargar guías de Excel» con lo que todavía no se bajó */
 function gxEspera(){const P=UI.pb.P||[];gxCargarPend(60e3);if(!P.length)return"";
-  return'<section class="pn" style="margin-bottom:16px"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-hoja)"></span>Esperando en «Bajar guía» · '+P.length+'</h2><span class="s">Todavía no están en picking</span>'+(SOLO?"":'<a class="btn sm pri" href="#pkbajar">Ir a Bajar guía</a>')+'</div><div class="gxl">'
+  return'<section class="pn" style="margin-bottom:16px"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-hoja)"></span>Esperando en «Bajar guía» · '+P.length+'</h2><span class="s">Todavía no están en picking</span>'+'<a class="btn sm pri" href="#pkbajar">Ir a Bajar guía</a>'+'</div><div class="gxl">'
     +P.map(x=>'<div class="gxr"><div class="gxa"><b>'+esc(x.cab.zona||"")+'</b><div class="sub">'+esc(x.cab.archivo||"")+'</div></div><div class="gxb"><b>'+fDL(x.cab.fecha)+'</b><div class="sub">'+gxTotal(x)+'</div></div><div class="gxb sub">Cargada el '+esc(pkDH(x.at))+(x.por?'<br>por '+esc(x.por):"")+'</div>'+(canWrite?'<button class="btn sm ghost" data-act="gx-quitar" data-id="'+esc(x.id)+'">Quitar</button>':"<span></span>")+'</div>').join("")+'</div></section>'}
 /** productos del pedido tal como se pidieron (sin los quitados), sumados por código */
 function gxLineas(p){const m={};Object.values(p.pasillos||{}).forEach(x=>Object.values((x&&x.lineas)||{}).forEach(l=>{if(!l||l.quitada||!Number(l.q))return;const c=String(l.c==null?"":l.c),o=m[c]=m[c]||{c,d:l.d||"",ean:l.ean||"",q:0};o.q+=Number(l.q)}));
@@ -2595,11 +2599,11 @@ async function gxBajar(el,id,k){const U=UI.pb,f=(U.L||[]).find(x=>x.id===id&&x.k
       const ws=XLSX.utils.aoa_to_sheet([["codigo","descripcion","cantidad","ean"]].concat(L.map(l=>[l.c,l.d,l.q,String(l.ean||"")])));ws["!cols"]=[{wch:12},{wch:48},{wch:10},{wch:16}];
       const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Guia");
       await downloads.save({filename:gxNombre(String(f.nombre).split(",")[0].replace(/\.(xlsx?|csv)$/i,"")+" (rearmado)")+".xlsx",data:new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})])})}
-    toast("Excel descargado")}
+    gxReg("descargó el Excel",{id,zona:f.zona,archivo:f.nombre});toast("Excel descargado")}
   catch(e){if(!e||e.code!=="declined")toast("No se pudo bajar: "+((e&&e.message)||"error"))}
   finally{el.disabled=false}}
 VIEWS.pkbajar=function(){const U=UI.pb;gxCargar(false);
-  let h=ph(crumb(["Inicio","inicio"],["Bajar guía"]),"Bajar guía",'<button class="btn" data-act="gx-ref">'+IC.list+'Actualizar</button>'+(canWrite?'<button class="btn" data-act="pk-imp">'+IC.up+'Cargar guías de Excel</button>':""),"excel");
+  let h=ph(SOLO?"":crumb(["Inicio","inicio"],["Bajar guía"]),"Bajar guía",(SOLO?"":'<button class="btn" data-act="gx-reg">Registro</button>')+'<button class="btn" data-act="gx-ref">'+IC.list+'Actualizar</button>'+(canWrite?'<button class="btn" data-act="pk-imp">'+IC.up+'Cargar guías de Excel</button>':""),"excel");
   if(U.err)h+='<div class="banner" style="--b:var(--warn)">'+IC.alert+' <span>No se pudieron leer las guías ('+esc(U.err)+'). Tocá «Actualizar».</span></div>';
   if(!U.L)return h+'<section class="pn"><div class="none">'+(U.err?"Sin datos.":"Buscando las guías cargadas…")+'</div></section>';
   const P=U.P||[],dias=[...new Set(U.L.map(x=>x.fecha).concat(P.map(x=>x.cab.fecha)).filter(Boolean))].sort().reverse(),dia=dias.includes(U.dia)?U.dia:"",q=normH(U.q);
@@ -2610,7 +2614,7 @@ VIEWS.pkbajar=function(){const U=UI.pb;gxCargar(false);
       +'<div class="gxl">'+E.map(x=>{const o=gxDeP(x),on=!!U.ck[x.id];return'<div class="gxr esp'+(on?" on":"")+'"><label class="gxck gxa"><input type="checkbox" data-act="gx-ck" data-id="'+esc(x.id)+'"'+(on?" checked":"")+(canWrite&&!U.bajando?"":" disabled")+'><span><b>'+esc(o.zona||"Sin zona")+'</b><span class="sub">'+esc(o.nombre||"")+'</span></span></label><div class="gxb"><b>'+fDL(o.fecha)+'</b> · '+gxTotal(x)+(o.guias.length?'<div class="sub mono">'+esc(gxGuiasT(o.guias))+'</div>':"")+'</div><div class="gxb sub">Cargada el '+esc(pkDH(x.at))+(x.por?'<br>por '+esc(x.por):"")+'</div>'+(canWrite?'<button class="btn sm ghost" data-act="gx-quitar" data-id="'+esc(x.id)+'"'+(U.bajando?" disabled":"")+'>Quitar</button>':"<span></span>")+'</div>'}).join("")+'</div>'
       :'<div class="none">'+(P.length?"Ninguna guía sin bajar con ese filtro.":"No hay guías esperando. Aparecen acá cuando se carga un Excel en «Cargar guías de Excel».")+'</div>')+'</section>';
   h+='<section class="pn" style="margin-top:16px"><div class="pnh"><h2><span class="sw" style="--sw:var(--ok)"></span>Ya bajadas a picking · '+L.length+'</h2>'+(V.length<L.length?'<span class="s">Se ven las últimas '+V.length+': buscá o elegí un día</span>':"")+'</div>'
-    +(V.length?'<div class="gxl">'+V.map(x=>'<div class="gxr"><div class="gxa"><b>'+esc(x.zona||"Sin zona")+'</b><div class="sub">'+esc(x.nombre)+(x.k?"":' '+chip("rearmado","warn"))+'</div></div><div class="gxb"><b>'+fDL(x.fecha)+'</b>'+(x.orden?' · Orden N° '+esc(x.orden):"")+(x.guias.length?'<div class="sub mono">'+esc(gxGuiasT(x.guias))+'</div>':"")+'</div><div class="gxb sub">'+(x.at?"Cargada el "+esc(pkDH(x.at)):"")+(x.por?'<br>por '+esc(x.por):"")+'</div><button class="btn sm" data-act="gx-bajar" data-id="'+esc(x.id)+'" data-v="'+esc(x.k)+'" aria-label="Descargar el Excel de '+esc(x.zona)+'">Descargar Excel</button></div>').join("")+'</div>'
+    +(V.length?'<div class="gxl">'+V.map(x=>'<div class="gxr"><div class="gxa"><b>'+esc(x.zona||"Sin zona")+'</b><div class="sub">'+esc(x.nombre)+(x.k?"":' '+chip("rearmado","warn"))+'</div></div><div class="gxb"><b>'+fDL(x.fecha)+'</b>'+(x.orden?' · Orden N° '+esc(x.orden):"")+(x.guias.length?'<div class="sub mono">'+esc(gxGuiasT(x.guias))+'</div>':"")+'</div><div class="gxb sub">'+(x.at?"Cargada el "+esc(pkDH(x.at)):"")+(x.por?' por '+esc(x.por):"")+(x.baj?'<br>Bajada el '+esc(pkDH(x.baj))+(x.bajPor?' por '+esc(x.bajPor):""):"")+'</div><button class="btn sm" data-act="gx-bajar" data-id="'+esc(x.id)+'" data-v="'+esc(x.k)+'" aria-label="Descargar el Excel de '+esc(x.zona)+'">Descargar Excel</button></div>').join("")+'</div>'
       :'<div class="none">'+(U.L.length?"Ninguna con ese filtro.":"Todavía no se bajó ninguna guía.")+'</div>')+'</section>';
   if(V.some(x=>!x.k))h+='<p class="sub" style="margin-top:10px"><b>Rearmado:</b> se cargó antes de que el sistema guardara los archivos. El Excel trae los productos y cantidades del pedido, no es el original.</p>';
   return h};
@@ -2623,6 +2627,65 @@ Object.assign(GACT,{"gx-ref":()=>{gxCargar(true);toast("Actualizando…")},
   "gx-bajarg":()=>{if(!canWrite){toast("Acceso de solo lectura");return}return gxBajarGuias(gxVisibles().filter(x=>UI.pb.ck[x.id]).map(x=>x.id))},
   "gx-quitar":(el,id)=>{if(!canWrite){toast("Acceso de solo lectura");return}gxQuitar(id)},
   "gx-bajar":(el,id)=>gxBajar(el,id,el.dataset.v||"")});
+
+/* ================= QUIÉN ES (2027-01-02): mails compartidos =================
+   Los mails marcados «compartido» en la Torre (torre_usuarios.compartido) los usan varias personas: la primera vez en cada PC piden usuario y
+   contraseña. Queda recordado en esa PC (localStorage) hasta tocar «Cambiar». Ese nombre es el que queda en todo lo que se carga o se baja.
+   guias_excel/usuarios/<clave> {nombre,salt,h,mail,creado} (la contraseña nunca se guarda: solo su huella PBKDF2)
+   guias_excel/registro/<auto>  {at (hora del servidor),quien,mail,accion,zona,archivo,pedido}
+   Identifica a la persona; el permiso para entrar lo sigue dando la cuenta de Google. */
+let OPER=null,opFallos=0,opEspera=0;
+const OP_MIN=6,OP_VUELTAS=210000,opMail=()=>((window.PortalAcceso&&PortalAcceso.actual)||{}).mail||"",opCaja=()=>"tms-operador:"+opMail();
+const opClave=n=>normH(n).replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
+const opNombre=n=>String(n||"").trim().replace(/\s+/g," ").slice(0,40);
+async function opHash(pass,salt){const t=new TextEncoder(),k=await crypto.subtle.importKey("raw",t.encode(pass),"PBKDF2",false,["deriveBits"]);
+  const b=await crypto.subtle.deriveBits({name:"PBKDF2",salt:t.encode(salt),iterations:OP_VUELTAS,hash:"SHA-256"},k,256);return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+const gxPut=v=>({method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(v)});
+function opGuardarAca(o){OPER=o;try{if(o)localStorage.setItem(opCaja(),JSON.stringify(o));else localStorage.removeItem(opCaja())}catch(e){console.warn("recordar usuario",e)}
+  if(window.PortalAcceso&&PortalAcceso.persona)PortalAcceso.persona(o?o.nombre:"");opChip()}
+function opChip(){let c=$("opChip");if(!OPER){if(c)c.remove();return}
+  if(!c){c=document.createElement("button");c.id="opChip";c.type="button";c.className="opchip";c.onclick=()=>{if(confirm("¿Salir de «"+OPER.nombre+"» en esta PC? Va a pedir usuario y contraseña de nuevo.")){opGuardarAca(null);opPedir()}};$("topRight").before(c)}
+  c.innerHTML='<b>'+esc(OPER.nombre)+'</b><span>Cambiar</span>';c.setAttribute("aria-label","Usuario "+OPER.nombre+". Cambiar de usuario")}
+/** tapa la pantalla hasta que la persona entra con su usuario o lo crea */
+function opPedir(){if($("opVelo"))return;const v=document.createElement("div");v.id="opVelo";v.setAttribute("role","dialog");v.setAttribute("aria-modal","true");v.setAttribute("aria-labelledby","opT");
+  v.innerHTML='<form class="opc" autocomplete="on"><h2 id="opT">¿Quién sos?</h2><p id="opP">Este mail lo usan varias personas. Entrá con tu usuario: queda guardado en esta PC.</p>'
+    +'<label for="opU">Usuario (nombre y apellido)</label><input id="opU" name="username" autocomplete="username" maxlength="40" required><label for="opC">Contraseña</label><input id="opC" name="password" type="password" autocomplete="current-password" required>'
+    +'<div id="opN" hidden><label for="opR">Repetí la contraseña</label><input id="opR" type="password" autocomplete="new-password"></div><p class="ope" id="opE" role="alert"></p><button class="btn pri" id="opB">Entrar</button><button type="button" class="btn" id="opX">Es mi primera vez: crear usuario</button></form>';
+  document.body.appendChild(v);document.querySelectorAll("body>*:not(#opVelo):not(script):not(style)").forEach(e=>e.inert=true);
+  const q=s=>v.querySelector(s),er=t=>q("#opE").textContent=t;let nuevo=false;
+  const modo=n=>{nuevo=n;q("#opN").hidden=!n;q("#opT").textContent=n?"Creá tu usuario":"¿Quién sos?";q("#opP").textContent=n?"Elegí una contraseña de "+OP_MIN+" caracteres o más, distinta de la del mail. No la compartas.":"Este mail lo usan varias personas. Entrá con tu usuario: queda guardado en esta PC.";
+    q("#opB").textContent=n?"Crear y entrar":"Entrar";q("#opX").textContent=n?"Ya tengo usuario":"Es mi primera vez: crear usuario";q("#opC").autocomplete=n?"new-password":"current-password";er("")};
+  q("#opX").onclick=()=>modo(!nuevo);
+  q("form").onsubmit=async e=>{e.preventDefault();const nom=opNombre(q("#opU").value),id=opClave(nom),pass=q("#opC").value,ahora=Date.now();
+    if(ahora<opEspera)return er("Demasiados intentos: esperá "+Math.ceil((opEspera-ahora)/1000)+" segundos.");
+    if(id.length<3)return er("Escribí tu nombre y apellido.");
+    if(nuevo&&pass.length<OP_MIN)return er("La contraseña tiene que tener "+OP_MIN+" caracteres o más.");
+    if(nuevo&&pass!==q("#opR").value)return er("Las dos contraseñas no son iguales.");
+    const b=q("#opB");b.disabled=true;er("");
+    try{const u=await gxJ("/usuarios/"+id);
+      if(nuevo){if(u)return er("Ese usuario ya existe. Si sos vos, tocá «Ya tengo usuario»; si no, agregá tu segundo nombre.");
+        const salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");await gxJ("/usuarios/"+id,gxPut({nombre:nom,salt,h:await opHash(pass,salt),mail:opMail(),creado:new Date().toISOString()}))}
+      else{if(!u)return er("Ese usuario no existe. Revisá cómo lo escribiste o creá uno nuevo.");
+        if(await opHash(pass,u.salt)!==u.h){q("#opC").value="";if(++opFallos>=5){opFallos=0;opEspera=Date.now()+60e3;return er("Contraseña incorrecta 5 veces: esperá 1 minuto.")}return er("Contraseña incorrecta.")}}
+      opFallos=0;opGuardarAca({id,nombre:u?u.nombre:nom,creado:u?u.creado:""});
+      document.querySelectorAll("body>*").forEach(x=>x.inert=false);v.remove();gxReg(nuevo?"creó su usuario":"entró",{});render();toast("Hola, "+OPER.nombre)}
+    catch(x){console.error("usuario",x);er("No se pudo verificar. Revisá la conexión y probá de nuevo.")}finally{b.disabled=false}};
+  q("#opU").focus()}
+/** al entrar: si el mail es compartido, usa el usuario recordado en esta PC (si sigue existiendo) o lo pide */
+function opIniciar(yo){if(!yo||!yo.perfil||!yo.perfil.compartido)return;let o=null;try{o=JSON.parse(localStorage.getItem(opCaja())||"null")}catch(e){console.warn("usuario guardado",e)}
+  if(!o||!o.id||!o.nombre){opPedir();return}
+  opGuardarAca(o);gxJ("/usuarios/"+o.id).then(u=>{if(!u||(o.creado&&u.creado!==o.creado)){opGuardarAca(null);opPedir()}}).catch(e=>console.warn("sin conexión para confirmar el usuario",e))}
+/** anota quién hizo qué y a qué hora (hora del servidor). Si falla no frena el trabajo: el pedido guarda igual quién y cuándo */
+const gxReg=(accion,o)=>gxJ("/registro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({at:{".sv":"timestamp"},quien:pkQuien(),mail:opMail(),accion,zona:o.zona||"",archivo:o.archivo||"",pedido:o.id||""})}).catch(e=>console.warn("registro",e));
+async function gxVerRegistro(){const admin=!!((window.PortalAcceso&&PortalAcceso.actual)||{}).admin,[r,us]=await Promise.all([gxJ('/registro',undefined,'?orderBy="$key"&limitToLast=400'),admin?gxJ("/usuarios"):null]);
+  const L=Object.values(r||{}).filter(x=>x&&x.accion).sort((a,b)=>b.at-a.at),U=Object.keys(us||{}).map(id=>Object.assign({id},us[id])).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const filas=q=>{const V=L.filter(x=>!q||normH([x.quien,x.mail,x.accion,x.zona,x.archivo,pkDH(x.at)].join(" ")).includes(q));return V.length?'<div class="tw"><table class="wide"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Qué hizo</th><th>Zona / sucursal</th><th>Archivo</th></tr></thead><tbody>'+V.map(x=>'<tr><td class="mono">'+esc(pkDH(x.at))+'</td><td><b>'+esc(x.quien)+'</b><div class="sub">'+esc(x.mail)+'</div></td><td>'+esc(x.accion)+'</td><td>'+esc(x.zona)+'</td><td class="wrap">'+esc(x.archivo)+'</td></tr>').join("")+'</tbody></table></div>':'<div class="none">No hay movimientos.</div>'};
+  openForm({title:"Registro de guías",color:"c-hoja",wide:true,noSave:true,values:{},fields:[{k:"reg",type:"html",cls:"gdet"}],after:()=>{const c=$("f_reg");
+    c.innerHTML='<input id="regQ" class="regq" type="search" placeholder="Buscar usuario, zona, archivo o fecha…" aria-label="Buscar en el registro"><div id="regL">'+filas("")+'</div>'
+      +(admin?'<h3 style="margin:18px 0 6px">Usuarios de los mails compartidos</h3><p class="sub">Si alguien se olvidó la contraseña, borrá su usuario y que lo cree de nuevo. Lo que ya hizo queda en el registro.</p>'+(U.length?U.map(u=>'<div class="opu"><span><b>'+esc(u.nombre)+'</b> <span class="sub">creado el '+esc(pkDH(u.creado))+' · '+esc(u.mail||"")+'</span></span><button type="button" class="btn sm ghost" data-opdel="'+esc(u.id)+'">Borrar usuario</button></div>').join(""):'<p class="sub">Todavía no se creó ninguno.</p>'):"");
+    $("regQ").oninput=e=>$("regL").innerHTML=filas(normH(e.target.value));
+    c.querySelectorAll("[data-opdel]").forEach(b=>b.onclick=async()=>{const u=U.find(x=>x.id===b.dataset.opdel);if(!confirm("¿Borrar el usuario «"+u.nombre+"»? Va a tener que crearlo de nuevo."))return;b.disabled=true;try{await gxJ("/usuarios/"+u.id,{method:"DELETE"});gxReg("borró el usuario "+u.nombre,{});b.closest(".opu").remove()}catch(e){b.disabled=false;ferr("No se pudo borrar. Probá de nuevo.")}})}})}
+GACT["gx-reg"]=()=>gxVerRegistro();
 
 /* ================= «escáner»: foto del remito → página escaneada → PDF ================= */
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
@@ -5681,7 +5744,7 @@ document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.
 let rT=null,pendingRender=false;
 function schedule(){clearTimeout(rT);rT=setTimeout(render,25)}
 function render(){
-  if(SOLO)UI.route="pkguias";
+  if(SOLO&&UI.route!=="pkbajar")UI.route="pkguias";
   const main=$("main"),a=document.activeElement;let fid=null,sel=null;
   if(a&&a.dataset&&(a.dataset.cli||a.dataset.hfld)&&main.contains(a)){pendingRender=true;return}
   if(main.querySelector(".menu:not([hidden])")){pendingRender=true;return}
@@ -5717,7 +5780,7 @@ function countUp(root){if(matchMedia("(prefers-reduced-motion: reduce)").matches
 /* ================= menús ================= */
 function closeMenus(){let had=false;document.querySelectorAll(".menu:not([hidden])").forEach(m=>{m.hidden=true;had=true;const b=m.previousElementSibling;if(b)b.setAttribute("aria-expanded","false")});if(had&&pendingRender){pendingRender=false;setTimeout(render,0)}}
 function topBar(){
-  if(SOLO){$("topRight").innerHTML='<button class="btn pri w" data-act="pk-imp">'+IC.up+'Cargar guías de Excel</button>';return}
+  if(SOLO){$("topRight").innerHTML='<a class="btn" href="#pkguias">Cargar guías</a><a class="btn" href="#pkbajar">Bajar guía</a>';return}
   $("topRight").innerHTML=dd(IC.plus+'<span class="hide-sm">Nueva</span>',[
     {a:"new-sal",v:"Preventa",i:"truck",t:"Orden de carga · preventa",d:"Zonas, chofer y cobrador",w:1},
     {a:"new-sal",v:"Sucursales",i:"store",t:"Orden de carga · sucursales",d:"Solo chofer",w:1},
@@ -6539,7 +6602,7 @@ async function saveEnt(cargaId,k,val){try{await C("cargas").doc(cargaId).update(
   if(/Rechazo|Cerrado/.test(val)){const c=get("cargas",cargaId),it=(c.items||[]).find(i=>cliId(i.codcli)===k)||{};const sal=S.salidas.find(x=>actSal(x)&&(x.zonaIds||[]).includes(c.zonaId)&&x.fecha>=c.fecha&&x.fecha<=addD(c.fecha,3));
     toast("Registrá el detalle de la novedad");formNov(null,Object.assign(sal?{salidaId:sal.id}:{fecha:c.fecha,destino:"z:"+c.zonaId},{cliente:it.nombre,pedido:(it.facturas||[]).map(f=>f.id).join(" / ").slice(0,180),importe:val==="Rechazo total"?it.total:null,tipo:val==="Cerrado / ausente"?"Cliente cerrado / ausente":val}))}}
 async function act(a,el){
-  if(SOLO&&!SOLO_ACC.has(a)){toast("Tu usuario solo puede cargar guías de Excel");return}
+  if(SOLO&&!SOLO_ACC.has(a)){toast("Tu usuario solo puede cargar y bajar guías");return}
   if(GACT[a]){if(/^g-(imp|volvio|reinc|delfilt|orden)$/.test(a)&&!canWrite){toast("Acceso de solo lectura");return}try{await GACT[a](el,el.dataset.id)}catch(e){console.error(e);toast(errMsg(e))}return}
   const id=el.dataset.id,f=el.dataset.f,need=()=>{if(!canWrite){toast("Acceso de solo lectura");return false}return true};
   try{switch(a){
