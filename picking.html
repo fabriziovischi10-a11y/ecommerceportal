@@ -251,6 +251,20 @@ body.ver-scan #scanbar{display:block}
 .tl li.no::before{background:transparent;border:2px dashed var(--muted-fg)}
 .tl .h{font-weight:800}.tl .w{display:block;font-size:.78rem;color:var(--muted-fg);margin-top:1px}
 .tl .w.amb{color:var(--amber);font-weight:800}.tl .w.roj{color:var(--rose);font-weight:800}
+/* Supervisión (2027-01-02): días, lista corta y detalle al costado */
+.sp-dias{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px;scrollbar-width:none}.sp-dias::-webkit-scrollbar{display:none}
+.sp-dia,.sp-mas{flex:none;width:auto;min-height:40px;border:1px solid var(--border);border-radius:11px;background:rgba(255,255,255,.05);padding:.3rem .75rem;font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap}
+.sp-dia b{font-weight:800;color:var(--muted-fg);margin-left:2px}.sp-dia.on,.sp-mas.on{border-color:var(--amarillo);background:rgba(255,209,0,.14);color:var(--amarillo)}.sp-dia.on b{color:inherit}
+.sp-lista{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;min-width:0}
+.sp-ped{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;text-align:left;padding:10px 12px 10px 14px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.05);cursor:pointer}
+.sp-ped .tx{flex:1;min-width:0}.sp-ped .t{display:block;font:800 1rem/1.25 var(--f-disp)}.sp-ped .d{display:block;font-size:.8rem;color:var(--muted-fg);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-ped .fl{font-size:1.3rem;line-height:1;color:var(--muted-fg);transition:transform .15s}.sp-ped.on{border-color:var(--amarillo);background:rgba(255,209,0,.09)}.sp-ped.on .fl{color:var(--amarillo);transform:rotate(90deg)}
+@media(hover:hover){.sp-ped:hover{background:rgba(255,255,255,.09)}.sp-ped.on:hover{background:rgba(255,209,0,.12)}}
+.sp-det .nro{margin:0;font-size:1.25rem}
+@media(max-width:899px){.sp-cab{display:none}.sp-det{border-color:rgba(255,209,0,.35)}.sp-det .pp{grid-template-columns:112px 1fr auto}.sp-det .pp .nm{white-space:normal;line-height:1.15}}
+@media(min-width:900px){body.v-super main{max-width:1120px}body.v-super .tabs,body.v-super .sp-dias{flex-wrap:wrap;overflow:visible;margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+  .sp-cols{display:grid;grid-template-columns:minmax(340px,400px) minmax(0,1fr);gap:16px;align-items:start}.sp-der{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;border-radius:18px}.sp-ped.on .fl{transform:none}
+  .sp-det{padding:18px 20px}.sp-det .pp{grid-template-columns:190px 1fr auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -348,7 +362,7 @@ const esperaTMS=x=>porZona(x)&&!x.ordenId;
 
 /* ---------- estado ---------- */
 const ST={pasillos:{},pedidos:{},ubic:LS.get("pk-ubi",{}),cat:null,eanIdx:{},config:{},yo:LS.get("pk-yo",null),
-  ctl:{},vista:"ingreso",pasSel:null,pedidoId:null,sel:null,superOk:false,superTab:"pedidos",superPed:null,tz:{per:"hoy",pas:"",desde:"",hasta:""},archivo:null,cargado:{pas:false,ped:false},conectado:true,
+  ctl:{},vista:"ingreso",pasSel:null,pedidoId:null,sel:null,superOk:false,superTab:"pedidos",superPed:null,sp:{dia:null},tz:{per:"hoy",pas:"",desde:"",hasta:""},archivo:null,cargado:{pas:false,ped:false},conectado:true,
   /* 2026-12-09: datos que antes se creaban sobre la marcha, declarados acá con el mismo valor inicial efectivo */
   supNombre:"",            // supervisor que autorizó (Google o clave)
   modalAbierto:false,enPausa:false,tecleando:false,  // estado de la pantalla y del escáner
@@ -508,6 +522,7 @@ function render(){const m=$("#main");
   if(!ST.cargado.pas){m.innerHTML='<div class="vacio">Conectando con la base…</div>';return}
   const v={ingreso:vIngreso,integrantes:vIntegrantes,pedidos:vPedidos,picking:vPicking,revisar:vRevisar,super:vSuper,"ctl-integrantes":vCtlIntegrantes,"ctl-pedidos":vCtlPedidos,control:vControl}[ST.vista]||vIngreso;
   document.body.classList.toggle("v-inicio",!ST.vista||ST.vista==="ingreso"||ST.vista==="super");
+  document.body.classList.toggle("v-super",ST.vista==="super");
   ST.enPausa=false;const y=window.scrollY;m.innerHTML=v();if(ST.vista===ST._ultVista)window.scrollTo(0,y);ST._ultVista=ST.vista;ST._firma=firmaVista();
   actualizarScanbar()}
 /* 2026-12-09: Picking y Revisar dependen solo del pedido abierto. Cuando la base avisa un cambio en OTRO pedido,
@@ -1275,16 +1290,48 @@ function vSuper(){const T=[["pedidos","Pedidos"],["controles","Controles"],["tie
   return h+({pedidos:sPedidos,controles:sControles,tiempos:sTiempos,faltantes:sFaltantes,integrantes:sIntegrantes,categorias:sCategorias,wms:sWms,venc:sVenc,ajustes:sAjustes}[ST.superTab]||sPedidos)()}
 const pasillosDePed=x=>Object.keys(x.pasillos||{}).filter(p=>activas(x.pasillos[p]).length).sort((a,b)=>(pasDe(a).orden||0)-(pasDe(b).orden||0));
 const pedListo=x=>{const P=pasillosDePed(x);return P.length&&P.every(p=>x.pasillos[p].estado==="listo")};
-function sPedidos(){const L=Object.values(ST.pedidos).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||""))||pedOrd(b).localeCompare(pedOrd(a)));
+/* 2027-01-02: Supervisión → Pedidos ordenado. Arriba se elige el día; los pedidos salen en renglones cortos y el avance
+   se ve recién al tocar uno: en la computadora a la derecha, en el celular debajo del renglón.
+   ST.sp.dia: null = el día más conveniente · "curso" = sin terminar · "todos" · "aaaa-mm-dd" · "" = sin fecha */
+const SP_ANCHO=window.matchMedia("(min-width:900px)"),SP_DIAS=4;
+SP_ANCHO.addEventListener("change",()=>{if(ST.vista==="super")render()});
+const spSinTerminar=x=>!pedControlado(x);
+function spDiaTxt(f){if(!f)return"Sin fecha";if(f===hoyISO())return"Hoy";const d=new Date(f+"T12:00:00");if(isNaN(d))return f;
+  const s=d.toLocaleDateString("es-AR",{weekday:"short"}).replace(".","");return s.charAt(0).toUpperCase()+s.slice(1)+" "+fFecha(f)+(Math.abs(Date.now()-d)>180*864e5?"/"+f.slice(2,4):"")}
+/** día elegido; si no eligió, hoy. Sin pedidos hoy: los que quedaron sin terminar y, si no hay, el último día con pedidos */
+function spDia(L){const d=ST.sp.dia,dias=new Set(L.map(x=>x.fecha||""));
+  if(d==="todos"||(d==="curso"&&L.some(spSinTerminar))||(d!=null&&dias.has(d)))return d;
+  if(dias.has(hoyISO()))return hoyISO();return L.some(spSinTerminar)?"curso":[...dias].sort().pop()}
+const spDelDia=(L,d)=>L.filter(x=>d==="todos"||(d==="curso"?spSinTerminar(x):(x.fecha||"")===d));
+function spBarra(L,dia){const n={};L.forEach(x=>{const f=x.fecha||"";n[f]=(n[f]||0)+1});
+  const hoy=hoyISO(),dias=Object.keys(n).sort().reverse(),otros=dias.filter(d=>d!==hoy),aLaVista=otros.slice(0,SP_DIAS),mas=otros.slice(SP_DIAS),curso=L.filter(spSinTerminar).length;
+  const b=(v,t,c)=>'<button class="sp-dia'+(dia===v?" on":"")+'" data-a="sp-dia" data-v="'+esc(v)+'" aria-pressed="'+(dia===v)+'">'+esc(t)+' <b>'+c+'</b></button>';
+  return'<div class="sp-dias" role="group" aria-label="Filtrar por día">'+b(hoy,"Hoy",n[hoy]||0)+(curso?b("curso","Sin terminar",curso):"")+aLaVista.map(d=>b(d,spDiaTxt(d),n[d])).join("")
+    +(mas.length?'<select class="sp-mas'+(mas.includes(dia)?" on":"")+'" data-a2="sp-dia" aria-label="Elegir otro día"><option value="">Otro día…</option>'+mas.map(d=>'<option value="'+esc(d||"sin")+'"'+(d===dia?" selected":"")+'>'+esc(spDiaTxt(d))+' ('+n[d]+')</option>').join("")+'</select>':"")
+    +b("todos","Todos",L.length)+'</div>'}
+const spNombre=x=>x.nro?"N° "+x.nro:(x.zona||(x.destinos||[]).join(", ")||x.id);
+function spRenglon(x,abierto,conFecha){const g=x.nro?"":guiaTxt(x);
+  const m=[conFecha?spDiaTxt(x.fecha||""):"",x.nro?(x.destinos||[]).join(", "):x.ordenId?"Orden N° "+(x.ordenNro||"…"):"Sin orden de carga",g?"Guía "+g:""].filter(Boolean);
+  return'<button class="sp-ped'+(abierto?" on":"")+'" data-a="sp-ver" data-id="'+esc(x.id)+'" aria-expanded="'+abierto+'"><span class="tx"><span class="t">'+esc(spNombre(x))+(x.prueba?' <span class="prueba">PRUEBA</span>':"")+'</span><span class="d">'+esc(m.join(" · "))+'</span></span>'+ctlBadge(x)+'<span class="fl" aria-hidden="true">›</span></button>'}
+function spDetalle(x){const P=pasillosDePed(x),inc=ctlIncidencias(x).length;let falt=0;
+  const filas=P.map(p=>{const pp=x.pasillos[p],a=avance(pp),ps=pasDe(p),tm=tiempos(pp);falt+=a.falt;
+    return'<div class="pp" style="--c:'+esc(ps.color)+'"><span class="nm">'+esc(ps.nombre)+'</span><div class="bar"><i style="width:'+(a.tot?Math.round(a.res/a.tot*100):0)+'%"></i></div><span class="small mono">'+a.res+'/'+a.tot+'</span>'
+      +'<span class="sub">'+(p==="sinpasillo"?'<a href="#" data-a="reasignar" data-id="'+esc(x.id)+'" style="color:var(--amber);font-weight:800">Asignar a un pasillo ›</a>'
+        :pp.estado==="listo"?"✓ Listo"+(pp.terminadoPor?" · "+esc(pp.terminadoPor):"")+" "+esc(fHora(pp.fin))+(tm.empezo?" · ⏱ "+fDur(tm.seg):"")
+        :pp.picker?(tm.pausado?"En pausa · ":"En curso · ")+esc(pp.picker)+(tm.empezo?" · ⏱ "+cronoHtml(x.id,p,tm):""):"Pendiente")
+      +(a.falt?' · <b style="color:var(--rose)">'+pl(a.falt,"faltante","faltantes")+'</b>':"")+'</span></div>'}).join("");
+  return'<section class="ped sp-det" aria-label="Avance del pedido"><div class="fila entre sp-cab"><h2 class="nro">'+esc(spNombre(x))+'</h2>'+ctlBadge(x)+'</div><div class="meta">'+pedMeta(x)+(guiaTxt(x)&&!x.nro?'<span>Guía <b>'+esc(guiaTxt(x))+'</b></span>':"")+'</div>'
+    +filas+grupoTiempoHtml(x)+ctlLineaSuper(x)+(inc?'<div style="margin-top:10px"><span class="badge t-rose">⚠ '+pl(inc,"incidencia","incidencias")+' del control</span></div>':"")
+    +'<div class="fila" style="margin-top:12px"><button class="btn btn-sm btn-primary" data-a="ver-ped" data-id="'+esc(x.id)+'">Detalle'+(falt?" y faltantes":"")+'</button><button class="btn btn-sm" data-a="archivar" data-id="'+esc(x.id)+'">Archivar</button><button class="btn btn-sm btn-ghost" style="color:var(--rose);margin-left:auto" data-a="borrar-ped" data-id="'+esc(x.id)+'">Borrar</button></div></section>'}
+function sPedidos(){const L=Object.values(ST.pedidos).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||""))||pedOrd(a).localeCompare(pedOrd(b),undefined,{numeric:true}));
   if(!L.length)return'<div class="vacio">No hay pedidos. Se crean desde el TMS con «Cargar guías de Excel» (Excel + zona) o «Enviar a picking» desde una orden.</div>';
   const nl=L.filter(x=>pedControlado(x)&&!esperaTMS(x)).length,ne=L.filter(x=>pedControlado(x)&&esperaTMS(x)).length;   // los controlados por zona sin orden se quedan: el TMS los toma al armar la orden
-  return(ne?'<p class="small muted" style="margin:0 0 8px">'+pl(ne,"pedido controlado espera","pedidos controlados esperan")+' que los carguen en una orden en el TMS: no se archivan.</p>':"")+(nl?'<button class="btn btn-sm" data-a="archivar-listos" style="margin-bottom:10px">Archivar los '+nl+' pedidos controlados ya cargados</button>':"")+'<div class="lista" style="margin-top:0">'+L.map(x=>{const P=pasillosDePed(x);let falt=0;
-    const filas=P.map(p=>{const pp=x.pasillos[p],a=avance(pp),ps=pasDe(p);falt+=a.falt;
-      return'<div class="pp" style="--c:'+esc(ps.color)+'"><span class="nm">'+esc(ps.nombre)+'</span><div class="bar"><i style="width:'+(a.tot?Math.round(a.res/a.tot*100):0)+'%"></i></div><span class="small mono">'+a.res+'/'+a.tot+'</span>'
-        +'<span class="sub">'+(p==="sinpasillo"?'<a href="#" data-a="reasignar" data-id="'+esc(x.id)+'" style="color:var(--amber);font-weight:800">Asignar a un pasillo ›</a>':pp.estado==="listo"?"✓ Listo"+(pp.terminadoPor?" · "+esc(pp.terminadoPor):"")+" "+esc(fHora(pp.fin))+(tiempos(pp).empezo?" · ⏱ "+fDur(tiempos(pp).seg):""):pp.picker?(tiempos(pp).pausado?"En pausa · ":"En curso · ")+esc(pp.picker)+(tiempos(pp).empezo?" · ⏱ "+cronoHtml(x.id,p,tiempos(pp)):""):"Pendiente")+(a.falt?' · <b style="color:var(--rose)">'+a.falt+' faltante'+(a.falt>1?"s":"")+'</b>':"")+'</span></div>'}).join("");
-    return'<div class="ped"><div class="fila entre"><span class="nro">'+esc(pedTit(x))+'</span>'+(x.prueba?'<span class="prueba">PRUEBA</span>':"")+ctlBadge(x)+'</div>'
-      +'<div class="meta">'+pedMeta(x)+'</div>'+filas+grupoTiempoHtml(x)+ctlLineaSuper(x)
-      +'<div class="fila" style="margin-top:10px"><button class="btn btn-sm" data-a="ver-ped" data-id="'+esc(x.id)+'">Detalle'+(falt?" y faltantes":"")+'</button>'+(()=>{const n=ctlIncidencias(x).length;return n?'<span class="badge t-rose" style="align-self:center">⚠ '+n+' incidencia'+(n>1?"s":"")+' del control</span>':""})()+'<button class="btn btn-sm" data-a="archivar" data-id="'+esc(x.id)+'">Archivar</button><button class="btn btn-sm btn-ghost" style="color:var(--rose)" data-a="borrar-ped" data-id="'+esc(x.id)+'">Borrar</button></div></div>'}).join("")+'</div>'}
+  const dia=spDia(L),V=spDelDia(L,dia),sel=V.find(x=>x.id===ST.superPed)||null,ancho=SP_ANCHO.matches,conFecha=dia==="todos"||dia==="curso";
+  const lista=V.map(x=>spRenglon(x,x===sel,conFecha)+(x===sel&&!ancho?spDetalle(x):"")).join("");
+  return spBarra(L,dia)+'<div class="sp-cols"><div class="sp-lista">'+lista
+    +(ne?'<p class="small muted" style="margin:4px 2px 0">'+pl(ne,"pedido controlado espera","pedidos controlados esperan")+' que los carguen en una orden en el TMS: no se archivan.</p>':"")
+    +(nl?'<button class="btn btn-sm" data-a="archivar-listos" style="margin-top:4px">'+"Archivar todos los controlados y cargados ("+nl+")"+'</button>':"")+'</div>'
+    +(ancho?'<div class="sp-der">'+(sel?spDetalle(sel):'<div class="vacio">Tocá un pedido de la lista para ver cómo va.</div>')+'</div>':"")+'</div>'}
 /* INCIDENCIAS DEL CONTROL (2026-11-17): lo que el control encontró, para el detalle del pedido.
    recontado = el controlador contó mal y al recontar coincidió (mal contado) · corregido = lo piqueado estaba mal y se corrigió (mal piqueado)
    diferencia = no coincidió y quedó sin corregir · sobrante = apareció un producto que no estaba en el pedido */
@@ -1731,6 +1778,8 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     case"sup-logout":supCerrarSesion();break;
     case"salir-super":ST.superOk=false;ST.vista=ST.yo?vistaInicio():"ingreso";render();break;
     case"stab":ST.superTab=b.dataset.v;render();break;
+    case"sp-dia":ST.sp={dia:b.dataset.v};ST.superPed=null;render();break;
+    case"sp-ver":{ST.superPed=ST.superPed===id?null:id;render();const el=[...document.querySelectorAll(".sp-ped")].find(e=>e.dataset.id===id);if(el){el.focus({preventScroll:true});const y=el.getBoundingClientRect().top;if(y<60)window.scrollBy(0,y-70)}break}
     case"ver-ped":verPedido(id);break;
     case"reasignar":reasignar(id);break;
     case"archivar":confirmar("Archivar pedido",(esperaTMS(ST.pedidos[id]||{})?"<b>Ojo:</b> este pedido todavía no se cargó en una orden de carga; archivado ya no aparece en el TMS al elegir la zona. ":"")+"Sale de las listas de picking y queda guardado en el archivo. Si el TMS lo vuelve a enviar, se recupera con lo piqueado.","Archivar",()=>archivar([id]).then(()=>toast("Pedido archivado")));break;
@@ -1774,6 +1823,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
     case"recargar-cat":LS.del("pk-cat");ST.cat=null;await cargarCatalogo();toast("Catálogo actualizado");render();break}
   }catch(err){console.error(err);toast("Error: "+(err.message||err),"err")}});
 document.addEventListener("change",async e=>{const s=e.target;
+  if(s.dataset.a2==="sp-dia"){ST.sp={dia:s.value==="sin"?"":s.value||null};ST.superPed=null;render();return}
   if(/^tz-/.test(s.dataset.a2||"")){ST.tz[s.dataset.a2.slice(3)]=s.value;render();return}if(s.dataset.a2==="vz-q"){(ST.vz=ST.vz||{}).q=s.value;render();return}if(s.dataset.a2==="vz-solo"){(ST.vz=ST.vz||{}).solo=s.value;render();return}if(s.dataset.a2==="wms-pas"){const k=s.dataset.k;try{await wmsPasillo(k,s.value);toast("Pasillo: "+(s.value?pasDe(s.value).nombre:"Sin pasillo"))}catch(e){toast("No se pudo guardar","err")}return}if(s.dataset.a2==="cat-asig"&&s.value){const k=s.dataset.k;await agregarCats(s.value,[k]);toast("«"+k+"» → "+pasDe(s.value).nombre)}});
 document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const t=e.target;
   if(t.id==="scan"){e.preventDefault();const v=t.value;t.value="";procesarCodigo(v);return}
