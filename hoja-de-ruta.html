@@ -275,6 +275,10 @@ td.wrap{max-width:320px;overflow-wrap:anywhere}
 .flt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .flt input,.flt select{background:var(--panel);border:1px solid var(--line-2);border-radius:10px;padding:7px 10px;min-width:0;font-size:14px}
 .flt .q{flex:1 1 240px}
+.tile.todo{grid-column:1/-1}
+.gxr{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.gxr>div{min-width:0;overflow-wrap:anywhere}.gxl .btn:disabled,.gxbar .btn:disabled{opacity:.55}.gxr .sub{display:block}.gxr.on{background:color-mix(in srgb,var(--c-log) 10%,transparent)}
+.gxck{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.gxck input{width:22px;height:22px;flex:none;accent-color:var(--c-log)}.gxbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-top:1px solid var(--line)}
+@media (max-width:760px){.gxr{grid-template-columns:minmax(0,1fr) auto}.gxr .gxb{grid-column:1}.gxr .btn{grid-column:2;grid-row:1/span 3}}
 .flt label{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
 .seg2{display:inline-flex;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;background:var(--panel);padding:3px;gap:3px}
 .seg2 button{border:0;background:none;padding:6px 14px;font-weight:600;color:var(--muted);border-radius:9px}
@@ -1011,7 +1015,7 @@ const UI={route:"inicio",fecha:today(),semana:monday(today()),progTab:"pv",carga
 let db=null,user=null,uid=null,downloads=null,canWrite=true,ready=false;
 /* 2027-01-02: usuarios que en la Torre tienen el TMS limitado a «Cargar guías de Excel». SOLO = null (ve todo) o "guias". */
 let SOLO=null;
-const SOLO_ACC=new Set(["pk-imp","pk-ref","pk-ver","pk-reimp","pk-lib"]),SOLO_DATOS=["zonas","sucursales","salidas","guias"];
+const SOLO_ACC=new Set(["pk-imp","pk-ref","pk-ver","pk-reimp","pk-lib","gx-quitar"]),SOLO_DATOS=["zonas","sucursales","salidas","guias"];
 const accesoListo=(window.PortalAcceso?PortalAcceso.listo:Promise.resolve(null)).then(yo=>{
   if(!yo||!yo.secciones||!yo.secciones.length)return;
   SOLO="guias";document.body.classList.add("solo-guias");
@@ -1294,6 +1298,7 @@ VIEWS.inicio=function(){
   +'<div class="tiles">'
   +tile({href:"#logistica",cls:"m-log wide",ill:"truck",t:"Logística",p:"Órdenes de carga, hojas de ruta y viajes",meta:[pl(sal.length,"orden hoy","órdenes hoy"),enV+" en viaje",pc.n+" por cargar"]})
   +(()=>{const rh=S.recepciones.filter(r=>r.fecha===f);return tile({href:"#recepcion",cls:"m-caja",ill:"box",t:"Recepción de mercadería",p:"Foto del remito del proveedor · depósito 1, 15 o Parque Logístico",meta:[pl(rh.length,"recepción hoy","recepciones hoy"),rh.reduce((t,r)=>t+(Number(r.pallets)||0),0)+" pallets"]})})()
+  +tile({href:"#pkbajar",cls:"m-hoja todo",ill:"excel",t:"Bajar guía",p:"Los Excel que se cargaron: tildás las guías y recién ahí van a picking",meta:[UI.pb.P?pl(UI.pb.P.length,"guía para bajar","guías para bajar"):"Ver las guías cargadas"]})
   +tile({href:"#programa",cls:"m-prog",ill:"cal",t:"Programación",p:"Zonas de preventa por día y programa semanal de sucursales",meta:[pc.n+" pendientes hoy"]})
   +tile({href:"#rutas",cls:"m-rut",ill:"route",t:"Rutas",p:"Excel de cada zona, clientes y localidades",meta:[pl(S.cargas.filter(c=>c.fecha>=addD(f,-1)).length,"zona cargada","zonas cargadas")]})
   +tile({act:"ver-nov",v:"todas",cls:"m-nov",ill:"alert",t:"Novedades",p:"Rechazos, roturas, faltantes y devoluciones",meta:[novA+" sin resolver"]})
@@ -1310,7 +1315,7 @@ VIEWS.logistica=function(){
     .map(([n,cl,t,d,v])=>'<div class="fs '+cl+(v?" on":"")+'"><span class="n">'+n+'</span><div><b data-count="'+v+'">'+v+'</b><span>'+t+' · '+d+'</span></div></div>').join("")+'</div>'
   +'<div class="tiles">'
   +tile({href:"#ecofirmas",cls:"m-viaje",ill:"truck",t:"Entregas Ecommerce · firmas",p:"Hora de entrega y firma del cliente de cada factura de Ecommerce, por día",meta:["Firma digital del cliente"]})
-  +tile({href:"#pkguias",cls:"m-nov",ill:"excel",t:"Cargar guías de Excel",p:"Paso 1: Excel de la guía + zona → picking. Cuando termina, lo sumás en la orden de carga",meta:UI.pk.peds?(()=>{const A=Object.values(UI.pk.peds).filter(p=>p&&p.origen==="excel"&&!p.ordenId),R=A.map(pkResumen),l=R.filter(r=>r.controlado).length,c=R.filter(r=>r.listo&&!r.controlado).length;return[(A.length-l-c)+" en picking",c+" en control",l+" controlados"]})():["Excel → picking → orden"]})
+  +tile({href:"#pkguias",cls:"m-nov",ill:"excel",t:"Cargar guías de Excel",p:"Paso 1: Excel de la guía + zona. Después se baja a picking en «Bajar guía»",meta:UI.pk.peds?(()=>{const A=Object.values(UI.pk.peds).filter(p=>p&&p.origen==="excel"&&!p.ordenId),R=A.map(pkResumen),l=R.filter(r=>r.controlado).length,c=R.filter(r=>r.listo&&!r.controlado).length;return[(A.length-l-c)+" en picking",c+" en control",l+" controlados"]})():["Excel → bajar guía → picking"]})
   +tile({href:"#ordenes",cls:"m-log wide",ill:"orden",t:"Órdenes de carga",p:"Lo programado que falta emitir: camión, chofer, cobrador, origen y destino",meta:[porCargar(today()).n+" por emitir",S.salidas.filter(s=>s.estado==="Programada"&&s.hojaEmitida===false).length+" sin hoja de ruta"]})
   +tile({href:"#hojas",cls:"m-hoja",ill:"sheet",t:"Hojas de ruta",p:"Cargar guías o facturas, grabar y pasar a Viajes",meta:[S.salidas.filter(s=>s.estado==="Programada"&&s.hojaEmitida!==false).length+" por completar"]})
   +tile({href:"#viajes",cls:"m-viaje",ill:"trip",t:"Viajes",p:"Camiones listos para salir y en la ruta",meta:[S.salidas.filter(s=>s.estado==="Cargada").length+" listos",S.salidas.filter(s=>s.estado==="En ruta").length+" en viaje"]})
@@ -2089,8 +2094,8 @@ function pkRepetido(nuevo,peds,propio){const G=new Set(nuevo.guias.map(pkGuiaCla
     if(g)return{p,porque:"La guía "+g+" ya está cargada"};
     if(cont&&!(G.size&&PG.length)&&(p.archivo===nuevo.archivo||p.fecha===nuevo.fecha)&&pkContPedido(p)===cont)return{p,porque:"Tiene los mismos productos y cantidades"}}
   return null}
-const pkTodos=async()=>{const[a,b]=await Promise.all([pkJ("/archivo"),pkJ("/pedidos")]);return Object.assign({},a,b)};
-const pkRepTxt=r=>"Este Excel ya está cargado y no se puede cargar dos veces. "+r.porque+": "+pkDestN(r.p)+(r.p.creado?", subido el "+pkDH(r.p.creado):"")+(r.p.creadoPor?" por "+r.p.creadoPor:"")+"."+(r.p.ordenNro?" Está en la orden N° "+r.p.ordenNro+".":"")+" Si hay que corregirlo, usá «Re-enviar» en ese pedido.";
+const pkTodos=async()=>{const[a,b,e]=await Promise.all([pkJ("/archivo"),pkJ("/pedidos"),gxJ("/pendientes")]);return Object.assign(gxComoPedidos(e),a,b)};
+const pkRepTxt=r=>"Este Excel ya está cargado y no se puede cargar dos veces. "+r.porque+": "+pkDestN(r.p)+(r.p.creado?", subido el "+pkDH(r.p.creado):"")+(r.p.creadoPor?" por "+r.p.creadoPor:"")+"."+(r.p.ordenNro?" Está en la orden N° "+r.p.ordenNro+".":"")+(r.p.pendiente?" Está esperando en «Bajar guía». Si hay que corregirla, quitala de ahí y cargala de nuevo.":" Si hay que corregirlo, usá «Re-enviar» en ese pedido.");
 /* arma el PATCH multi-ruta contra el pedido previo (o null). Devuelve {upd, nuevas, quitadas, cambiadas} */
 function pkFusion(prev,cons,cab,now,quien){const upd={},P=(prev&&prev.pasillos)||{},dondeEstaba={};let nuevas=0,quitadas=0,cambiadas=0;
   Object.keys(P).forEach(p=>Object.keys((P[p]||{}).lineas||{}).forEach(k=>{if(!P[p].lineas[k].quitada)dondeEstaba[k]=p}));
@@ -2245,7 +2250,7 @@ function pkPanel(peds,err,canal,sel,sid,ck){const qu=canal==="Preventa"?"esta zo
   if(!peds)return h+'<span class="mu">Buscando pedidos de picking…</span>';
   if(!sel.length&&!sid)return h+'<span class="mu">Elegí '+(canal==="Preventa"?"la zona":"las sucursales")+' y acá aparecen sus pedidos de picking (los que cargaste en <a href="#pkguias" data-close>Cargar guías de Excel</a>).</span>';
   const L=pkCandidatos(peds,canal,sel,sid);
-  if(!L.length)return h+'<span class="mu">No hay pedidos de picking para '+qu+'. Se cargan en <a href="#pkguias" data-close>Cargar guías de Excel</a> (Excel de la guía + zona).</span>';
+  if(!L.length)return h+'<span class="mu">No hay pedidos de picking para '+qu+'. Se cargan en <a href="#pkguias" data-close>Cargar guías de Excel</a> (Excel de la guía + zona) y se bajan en <a href="#pkbajar" data-close>Bajar guía</a>.</span>';
   return h+'<div class="gsuc">'+L.map(p=>{const r=pkResumen(p),on=pkOnDef(p,sid,ck);
     const st=p.ordenId&&p.ordenId===sid?chip("Ya va en esta orden","info"):chip(pkCtlTxt(r),r.controlado?"ok":/^control/.test(r.etapa)?"vio":"warn");
     return'<label class="gck"><input type="checkbox" name="pkped" value="'+esc(p.id)+'"'+(on?" checked":"")+'><span><b>'+esc(pkDestN(p))+'</b>'+(pkGuiaTxt(p)?' <span class="mono">· Guía '+esc(pkGuiaTxt(p))+'</span>':"")+'</span><span class="mu">'+fDL(p.fecha)+(p.archivo?" · "+esc(p.archivo):"")+'</span>'
@@ -2374,7 +2379,7 @@ function formPkImp(prev){let files=[],M=null,mErr="";
     if(R.noCat.length)h+='<div class="banner" style="--b:var(--warn);margin-top:8px">'+IC.alert+' <span><b>'+pl(R.noCat.length,"código no está","códigos no están")+' en el catálogo de picking</b> (no se van a poder validar con el escáner; el pasillo sale del rubro del Excel o queda «Sin pasillo»): '+esc(R.noCat.slice(0,12).map(x=>x.c+(x.d?" "+x.d:"")).join(" · "))+(R.noCat.length>12?" …":"")+'</span></div>';
     if(G.length)h+='<div class="sub" style="margin-top:6px">Guías: '+esc(G.slice(0,20).join(", "))+(G.length>20?" …":"")+'</div>';
     box.innerHTML=h};
-  openForm({title:prev?"Re-enviar a picking · "+pkDestN(prev):"Cargar guías de Excel",color:"c-nov",values:v,ok:prev?"Pedido de picking actualizado":"Pedido enviado a picking",saveLabel:prev?"Actualizar picking":"Enviar a picking",
+  openForm({title:prev?"Re-enviar a picking · "+pkDestN(prev):"Cargar guías de Excel",color:"c-nov",values:v,ok:prev?"Pedido de picking actualizado":"Guía cargada",saveLabel:prev?"Actualizar picking":"Cargar guía",
     fields:[{k:"archivo",label:"Excel de la guía",type:"file",multiple:true,accept:".xls,.xlsx,.csv",full:true},
       {k:"modo",label:"Para",type:"seg",options:["Zona","Sucursal","Ecommerce"],two:true,help:"Zona de preventa (las del TMS), sucursal o zona de Ecommerce"},{k:"fecha",label:"Fecha",type:"date",req:true},
       {k:"ecoZonaId",label:"Zona de Ecommerce",type:"select",blank:"Elegí la zona de Ecommerce",full:true,options:()=>(PK_ECOZ||[]).concat(v.ecoZonaId&&!(PK_ECOZ||[]).some(x=>x[0]===v.ecoZonaId)?[[v.ecoZonaId,(prev&&prev.zona)||v.ecoZonaId]]:[]),help:"Las zonas de la app de Ecommerce. El link de seguimiento del cliente pasa a «Estamos preparando tu pedido» cuando empieza este picking."},
@@ -2387,7 +2392,7 @@ function formPkImp(prev){let files=[],M=null,mErr="";
       F.querySelectorAll('input[name="modo"]').forEach(r=>r.addEventListener("change",modo));modo();draw();
       pkMaestro().then(x=>{M=x;draw()}).catch(e=>{mErr=e.message;draw()});
       F.elements.archivo.addEventListener("change",async()=>{const list=[...F.elements.archivo.files],yo=++turno;files=[];rep=null;draw();$("f_pkprev").innerHTML='<span class="mu">Leyendo…</span>';
-        for(const f of list){try{const h=await pkHuella(f);if(h&&files.some(x=>x.h===h)){files.push({name:f.name,err:"es el mismo archivo que otro de los que elegiste (se toma una sola vez)"});continue}files.push({h,P:await pkLeerExcel(f)})}catch(e){files.push({name:f.name,err:e.message==="columnas"?"No encuentro las columnas (código / descripción / cantidad)":"No se pudo leer el archivo"})}}
+        for(const f of list){try{const h=await pkHuella(f);if(h&&files.some(x=>x.h===h)){files.push({name:f.name,err:"es el mismo archivo que otro de los que elegiste (se toma una sola vez)"});continue}files.push({h,file:f,P:await pkLeerExcel(f)})}catch(e){files.push({name:f.name,err:e.message==="columnas"?"No encuentro las columnas (código / descripción / cantidad)":"No se pudo leer el archivo"})}}
         /* si todas las guías van a la misma sucursal (columna depa) y no hay nada elegido, se propone */
         const sc=[...new Set(files.filter(f=>f.P).flatMap(f=>f.P.guias.map(g=>g.sucursalId)).filter(Boolean))];
         if(sc.length===1&&!F.elements.sucursalId.value)F.elements.sucursalId.value=sc[0];
@@ -2401,15 +2406,17 @@ function formPkImp(prev){let files=[],M=null,mErr="";
       if(eco){if(!d.ecoZonaId){ferr("Elegí la zona de Ecommerce.");return false}
         const zn=((PK_ECOZ||[]).find(x=>x[0]===d.ecoZonaId)||[])[1]||d.ecoZonaId,dest="Ecommerce · "+zn,id=prev?prev.id:"e_"+pkKey(d.ecoZonaId)+"_"+Date.now();
         const cab={huellas:nv.huellas,origen:"excel",canal:"Ecommerce",zonaId:null,ecoZonaId:d.ecoZonaId,zona:dest,sucursalId:null,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:guiasN().length?guiasN().slice(0,200):null,guiaNro:null};
-        const f=await pkGuardarPedido(id,cab,L);UI.pk.t=0;pkCargarLista(true);
-        MF.ok=(f.nuevo?"Pedido de Ecommerce enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos");
+        if(!prev){await gxEsperar(id,cab,L);const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
+      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);UI.pk.t=0;pkCargarLista(true);
+        MF.ok=(f.nuevo?"Pedido de Ecommerce enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+gxAviso(sinGuardar);
         if(UI.route!=="pkguias")location.hash="#pkguias";return}
       const z=d.modo!=="Sucursal";if(z&&!d.zonaId){ferr("Elegí la zona.");return false}if(!z&&!d.sucursalId){ferr("Elegí la sucursal.");return false}
       const gTxt=String(d.guiaNro||"").trim();if(!z&&!gTxt){ferr("Poné el número de guía de la sucursal.");return false}
       const dest=z?zonaT(d.zonaId):sucT(d.sucursalId),G=[...new Set((z?[]:gTxt.split(/[,;\s]+/).filter(Boolean)).concat(guiasN()))],id=prev?prev.id:(z?"z_"+pkKey(d.zonaId):"s_"+pkKey(d.sucursalId))+"_"+Date.now();
       const cab={huellas:nv.huellas,origen:"excel",canal:z?"Preventa":"Sucursales",zonaId:z?d.zonaId:null,zona:dest,sucursalId:z?null:d.sucursalId,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:G.length?G.slice(0,200):null,guiaNro:z?null:gTxt.slice(0,120)};
-      const f=await pkGuardarPedido(id,cab,L);UI.pk.t=0;pkCargarLista(true);
-      MF.ok=(f.nuevo?"Pedido enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+(f.nuevo?"":[f.nuevas?" · "+pl(f.nuevas,"línea nueva","líneas nuevas"):"",f.cambiadas?" · "+f.cambiadas+" con otra cantidad":"",f.quitadas?" · "+pl(f.quitadas,"quitada","quitadas"):""].join(""));
+      if(!prev){await gxEsperar(id,cab,L);const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
+      const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);UI.pk.t=0;pkCargarLista(true);
+      MF.ok=(f.nuevo?"Pedido enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+(f.nuevo?"":[f.nuevas?" · "+pl(f.nuevas,"línea nueva","líneas nuevas"):"",f.cambiadas?" · "+f.cambiadas+" con otra cantidad":"",f.quitadas?" · "+pl(f.quitadas,"quitada","quitadas"):""].join(""))+gxAviso(sinGuardar);
       if(UI.route!=="pkguias")location.hash="#pkguias"}});
 }
 /* ---- ENTREGAS ECOMMERCE · FIRMAS (2026-11-18): lee la app Ecommerce (portal-entregas-firebase, misma base Firestore "default",
@@ -2489,11 +2496,12 @@ function formPkVer(p){const r=pkResumen(p),e=pkEstTxt(p),M=PK.maestro;
 }
 /* 2026-11-16: fecha y hora en que se subió el Excel de la guía (p.creado) y quién (p.creadoPor); si se re-envió, también la última actualización */
 function pkDH(v){if(!v)return"";const d=new Date(v),pad2=n=>String(n).padStart(2,"0");if(isNaN(d))return"";return pad2(d.getDate())+"/"+pad2(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad2(d.getHours())+":"+pad2(d.getMinutes())}
-function pkSubidoTxt(p){if(!p||!p.creado)return'<span class="mu">—</span>';const re=p.actualizado&&p.actualizado!==p.creado&&(new Date(p.actualizado)-new Date(p.creado))>60000;
+function pkSubidoTxt(p){if(!p||!p.creado)return'<span class="mu">—</span>';if(p.subido)return'<span class="mono">'+esc(pkDH(p.subido))+'</span>'+(p.subidoPor?'<div class="sub">por '+esc(p.subidoPor)+'</div>':"")+'<div class="sub">bajada '+esc(pkDH(p.creado))+(p.creadoPor?' · '+esc(p.creadoPor):"")+'</div>';const re=p.actualizado&&p.actualizado!==p.creado&&(new Date(p.actualizado)-new Date(p.creado))>60000;
   return'<span class="mono">'+esc(pkDH(p.creado))+'</span>'+(p.creadoPor?'<div class="sub">por '+esc(p.creadoPor)+'</div>':"")+(re?'<div class="sub">re-enviado '+esc(pkDH(p.actualizado))+(p.actualizadoPor?' · '+esc(p.actualizadoPor):"")+'</div>':"")}
 VIEWS.pkguias=function(){const U=UI.pk;pkCargarLista(false);if(!PK.maestro)pkMaestro().then(()=>{if(UI.route==="pkguias")render()}).catch(()=>{});
   let h=ph(SOLO?"":crumb(["Inicio","inicio"],["Logística","logistica"],["Cargar guías de Excel"]),"Cargar guías de Excel",(canWrite?'<button class="btn pri w" data-act="pk-imp">'+IC.up+'Cargar Excel de la guía</button>':"")+'<button class="btn" data-act="pk-ref">'+IC.list+'Actualizar</button>'+(puedeApp("picking")?'<a class="btn" href="picking.html" target="_blank" rel="noopener">Abrir app de picking</a>':""),"excel");
-  h+='<div class="flow">'+[["1","f1","Excel + zona","cargás la guía acá"],["2","f2","Picking","los pasillos la piquean"],["3","f3","Orden de carga","elegís la zona y la sumás"],["4","f4","Hoja de ruta","camión, chofer y salida"]].map(([n,cl,t,d])=>'<div class="fs '+cl+' on"><span class="n">'+n+'</span><div><b style="font-size:15px">'+t+'</b><span>'+d+'</span></div></div>').join("")+'</div>';
+  h+='<div class="flow">'+[["1","f1","Excel + zona","cargás la guía acá"],["2","f2","Bajar guía","se tilda y va a picking"],["3","f3","Picking","los pasillos la piquean"],["4","f4","Orden de carga","elegís la zona y la sumás"]].map(([n,cl,t,d])=>'<div class="fs '+cl+' on"><span class="n">'+n+'</span><div><b style="font-size:15px">'+t+'</b><span>'+d+'</span></div></div>').join("")+'</div>';
+  h+=gxEspera();
   if(U.err)h+='<div class="banner" style="--b:var(--warn)">'+IC.alert+' <span>No se pudieron leer los pedidos de picking ('+esc(U.err)+'). Tocá «Actualizar».</span></div>';
   if(!U.peds)return h+'<section class="pn"><div class="none">'+(U.err?"Sin datos de picking.":"Leyendo los pedidos de picking…")+'</div></section>';
   const all=Object.values(U.peds).filter(p=>p&&p.origen==="excel").map(p=>({p,r:pkResumen(p),e:pkEstTxt(p)}));
@@ -2504,7 +2512,7 @@ VIEWS.pkguias=function(){const U=UI.pk;pkCargarLista(false);if(!PK.maestro)pkMae
   h+='<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-nov)"></span>Pedidos de picking · '+L.length+'</h2><span class="s">De acá pasan a la orden de carga: al elegir la zona aparecen para tildar</span></div>'
     +(L.length?'<div class="tw"><table class="wide"><thead><tr><th>Zona / sucursal</th><th>Fecha</th><th>Archivo</th><th>Excel subido</th><th class="num">Renglones</th><th class="num">Piqueadas</th><th>Estado</th><th></th></tr></thead><tbody>'
       +L.map(({p,r,e})=>'<tr class="ck" data-act="pk-ver" data-id="'+esc(p.id)+'"><td><b>'+esc(pkDestN(p))+'</b>'+(p.prueba?' '+chip("prueba","mute"):"")+'</td><td>'+fDL(p.fecha)+'</td><td class="wrap">'+(pkGuiaTxt(p)?'<b class="mono">Guía '+esc(pkGuiaTxt(p))+'</b><div class="sub">'+esc(p.archivo||"—")+'</div>':esc(p.archivo||"—"))+'</td><td>'+pkSubidoTxt(p)+'</td><td class="num mono">'+fN(r.lin)+'</td><td class="num mono">'+fN(r.tom)+' / '+fN(r.uni)+'</td><td>'+chip(e.t,e.c)+(r.falt?' '+chip(pl(r.falt,"faltante","faltantes"),"bad"):"")+'</td><td class="r"><button class="btn sm" data-act="pk-ver" data-id="'+esc(p.id)+'">Ver</button>'+(canWrite?'<button class="btn sm ghost" data-act="pk-reimp" data-id="'+esc(p.id)+'">Re-enviar</button>'+(e.k==="huerfano"?'<button class="btn sm ghost" data-act="pk-lib" data-id="'+esc(p.id)+'">Liberar</button>':""):"")+'</td></tr>').join("")+'</tbody></table></div>'
-      :'<div class="pnb">'+emptyCard("excel","m-nov",U.f==="libres"?"No hay pedidos sin cargar":"No hay pedidos con este filtro","Cargá el Excel de la guía y elegí su zona: el pedido va directo a los pasillos de picking. Cuando termina, lo sumás a la orden de carga eligiendo la zona.",canWrite?'<button class="btn pri" data-act="pk-imp">'+IC.up+'Cargar Excel de la guía</button>':"")+'</div>')+'</section>';
+      :'<div class="pnb">'+emptyCard("excel","m-nov",U.f==="libres"?"No hay pedidos sin cargar":"No hay pedidos con este filtro","Cargá el Excel de la guía, elegí su zona y bajala a picking en «Bajar guía». Cuando termina, lo sumás a la orden de carga eligiendo la zona.",canWrite?'<button class="btn pri" data-act="pk-imp">'+IC.up+'Cargar Excel de la guía</button>':"")+'</div>')+'</section>';
   return h};
 Object.assign(GACT,{
   "pk-imp":()=>{if(!canWrite){toast("Acceso de solo lectura");return}formPkImp(null)},
@@ -2513,6 +2521,108 @@ Object.assign(GACT,{
   "pk-reimp":(el,id)=>{if(!canWrite)return;const p=UI.pk.peds&&UI.pk.peds[id];if(p)formPkImp(p)},
   "pk-lib":async(el,id)=>{if(!canWrite)return;const p=UI.pk.peds&&UI.pk.peds[id];if(!p)return;confirmBox("Liberar pedido de picking","El pedido de "+esc(pkDestN(p))+" estaba cargado en la orden N° "+esc(p.ordenNro||"?")+", que ya no existe. Se libera para poder sumarlo a otra orden.","Liberar",async()=>{await pkLiberar(id,p.ordenId);pkCargarLista(true)},"Pedido liberado")}
 });
+
+/* ================= BAJAR GUÍA (2027-01-02) =================
+   «Cargar guías de Excel» ya no manda a picking: deja la guía ESPERANDO. En «Bajar guía» se tildan y recién ahí pasan a picking/pedidos.
+   Todo en la base del Parte diario, rama propia guias_excel (fuera de picking/, para que los celulares de Picking no la lean):
+     pendientes/<id> {cab,lineas,at,por}  · id y cab son los mismos que va a tener el pedido de picking: bajarla dos veces no duplica
+     lista/<id>/<clave> {nombre,tam,at,por,zona,fecha,guias,gz} · archivos/<id>/<clave> = el Excel original comprimido, en base64
+   Los pedidos anteriores no guardaban el archivo: su Excel se rearma con los productos y cantidades, y se avisa «rearmado».
+   «Re-enviar» un pedido que ya está en picking sigue yendo directo. */
+GRP.pkbajar="inicio";MOD.pkbajar="m-hoja";PARENT.pkbajar="inicio";
+UI.pb={L:null,P:null,t:0,tp:0,err:"",busy:false,bajando:false,q:"",dia:"",ck:{}};
+const GX_DB=PK_DB.replace(/\/picking$/,"/guias_excel"),GX_MAX=8*1024*1024,GX_FILAS=150;
+const gxJ=async(path,opt)=>{const r=await fetch(GX_DB+path+".json",opt);if(!r.ok)throw new Error((opt?"no se pudo guardar":"no se pudo leer")+" ("+r.status+")");return r.json()};
+const gxPasar=(blob,tr)=>new Response(blob.stream().pipeThrough(tr)).blob();
+const gxA64=blob=>new Promise((ok,mal)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(",")[1]||"");f.onerror=()=>mal(new Error("no se pudo leer el archivo"));f.readAsDataURL(blob)});
+function gxDe64(t){const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u])}
+/** guarda los archivos originales de un pedido. No corta la carga: el pedido ya está en picking; devuelve los nombres que no se pudieron guardar */
+async function gxGuardar(id,files,cab){const mal=[],P="/"+encodeURIComponent(id)+"/",put=v=>({method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(v)});
+  for(const x of files.filter(f=>f.P&&f.file)){try{if(x.file.size>GX_MAX)throw new Error("pesa más de 8 MB");
+      const gz=typeof CompressionStream==="function",k=x.h?x.h.slice(0,24):"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),b64=await gxA64(gz?await gxPasar(x.file,new CompressionStream("gzip")):x.file);
+      await gxJ("/archivos"+P+k,put(b64));
+      await gxJ("/lista"+P+k,put({nombre:String(x.file.name).slice(0,200),tam:x.file.size,at:new Date().toISOString(),por:pkQuien(),zona:cab.zona||"",fecha:cab.fecha||"",guias:(x.P.guias||[]).map(g=>g.nro).slice(0,200),gz}))}
+    catch(e){console.warn("guardar Excel",x.file.name,e);mal.push(x.file.name)}}
+  UI.pb.t=0;return mal}
+/** deja la guía esperando a que la bajen */
+const gxEsperar=(id,cab,lineas)=>gxJ("/pendientes/"+encodeURIComponent(id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({cab,lineas:lineas.map(l=>({c:l.c,d:l.d||"",q:l.q,r:l.r||"",sr:l.sr||""})),at:new Date().toISOString(),por:pkQuien()})});
+const gxLista=o=>Object.keys(o||{}).filter(id=>o[id]&&o[id].cab).map(id=>Object.assign({id},o[id])).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+/** las que esperan, con forma de pedido, para que tampoco se carguen dos veces (pkRepetido) */
+function gxComoPedidos(o){const R={};gxLista(o).forEach(x=>{const m={};(x.lineas||[]).forEach(l=>{const k=pkKey(l.c),q=Number(l.q)||0;if(k&&q)m[k]={q:((m[k]||{}).q||0)+q}});
+  R[x.id]=Object.assign({},x.cab,{id:x.id,pendiente:true,creado:x.at,creadoPor:x.por,pasillos:{x:{lineas:m}}})});return R}
+const gxAviso=mal=>mal.length?" · OJO: no se pudo guardar el archivo para «Bajar guía» ("+mal.join(", ")+")":"";
+/** filas de la pantalla: los archivos guardados y, para los pedidos que no tienen ninguno, uno rearmado */
+function gxFilas(lista,peds){const R=[];
+  Object.keys(lista||{}).forEach(id=>Object.keys(lista[id]||{}).forEach(k=>{const a=lista[id][k],p=peds[id]||{};R.push({id,k,nombre:a.nombre||"guia.xls",zona:a.zona||pkDestN(p)||"",fecha:a.fecha||"",at:a.at||"",por:a.por||"",guias:a.guias||[],orden:p.ordenNro||"",tam:a.tam,gz:!!a.gz})}));
+  Object.values(peds||{}).filter(p=>p&&p.id&&p.origen==="excel"&&p.pasillos&&!(lista||{})[p.id]).forEach(p=>R.push({id:p.id,k:"",nombre:p.archivo||"guía",zona:pkDestN(p),fecha:p.fecha||"",at:p.creado||"",por:p.creadoPor||"",guias:p.guiasNro||(p.guiaNro?[p.guiaNro]:[]),orden:p.ordenNro||""}));
+  return R.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||String(b.at).localeCompare(String(a.at)))}
+function gxCargar(force){const U=UI.pb;if(U.busy||(!force&&U.t&&Date.now()-U.t<60e3))return;U.busy=true;
+  Promise.all([gxJ("/lista"),gxJ("/pendientes"),pkTodos()]).then(([l,e,p])=>{const T=p||{};U.P=gxLista(e).filter(x=>!T[x.id]||T[x.id].pendiente);U.tp=Date.now();
+      U.peds=Object.fromEntries(Object.entries(T).filter(([,x])=>x&&!x.pendiente));const esp=new Set(U.P.map(x=>x.id));U.L=gxFilas(l,U.peds).filter(x=>!esp.has(x.id));U.err=""}).catch(e=>{U.err=e.message||"sin conexión"})
+    .finally(()=>{U.t=Date.now();U.busy=false;if(UI.route==="pkbajar"||UI.route==="pkguias")render()})}
+/** solo las que esperan (liviano): para el número del inicio y el cartel de «Cargar guías de Excel» */
+function gxCargarPend(ms){const U=UI.pb;if(U.busyP||Date.now()-U.tp<ms)return;U.busyP=true;
+  gxJ("/pendientes").then(o=>{U.P=gxLista(o)}).catch(e=>console.warn("guías sin bajar",e)).finally(()=>{U.tp=Date.now();U.busyP=false;if(["inicio","pkguias","pkbajar"].includes(UI.route))render()})}
+/** manda a picking las guías tildadas, de a una; las que fallan quedan en la lista */
+async function gxBajarGuias(ids){const U=UI.pb;if(U.bajando||!ids.length)return;U.bajando=true;render();let ok=0;const otros=[],mal=[];
+  for(const id of ids){const x=(U.P||[]).find(p=>p.id===id),n=x?x.cab.zona||id:id,P="/pendientes/"+encodeURIComponent(id);
+    try{const v=await gxJ(P);if(!v||!v.cab){otros.push(n);continue}
+      await pkGuardarPedido(id,Object.assign({},v.cab,{subido:v.at||"",subidoPor:v.por||""}),v.lineas||[]);ok++;
+      await gxJ(P,{method:"DELETE"}).catch(e=>console.warn("ya está en picking; no se pudo sacar de la espera",e))}
+    catch(e){console.error("bajar guía",id,e);mal.push(n)}}
+  U.bajando=false;U.ck={};U.t=0;UI.pk.t=0;gxCargar(true);render();
+  toast([ok?pl(ok,"guía bajada a picking","guías bajadas a picking"):"",otros.length?"Ya no estaban esperando: "+otros.join(", "):"",mal.length?"NO se pudo bajar: "+mal.join(", ")+". Probá de nuevo":""].filter(Boolean).join(" · "))}
+function gxQuitar(id){const x=(UI.pb.P||[]).find(p=>p.id===id);if(!x)return;
+  confirmBox("Quitar guía sin bajar","Se quita la guía de <b>"+esc(x.cab.zona||"")+"</b> ("+esc(x.cab.archivo||"")+"). Todavía no fue a picking. Para volver a usarla hay que cargar el Excel de nuevo.","Quitar",async()=>{
+    for(const c of["pendientes","lista","archivos"])await gxJ("/"+c+"/"+encodeURIComponent(id),{method:"DELETE"});
+    delete UI.pb.ck[id];UI.pb.t=0;UI.pb.P=UI.pb.P.filter(p=>p.id!==id);setTimeout(render,60)},"Guía quitada")}
+const gxGuiasT=g=>(g||[]).slice(0,3).join(", ")+((g||[]).length>3?" y "+(g.length-3)+" más":"");
+const gxPasa=(q,dia,o)=>(!dia||o.fecha===dia)&&(!q||normH([o.zona,o.nombre,(o.guias||[]).join(" "),o.orden||"",o.por].join(" ")).includes(q));
+const gxDeP=x=>({zona:x.cab.zona,nombre:x.cab.archivo,guias:x.cab.guiasNro||[],fecha:x.cab.fecha,por:x.por});
+const gxTotal=x=>pl(new Set((x.lineas||[]).map(l=>l.c)).size,"producto","productos")+" · "+fN((x.lineas||[]).reduce((t,l)=>t+(Number(l.q)||0),0))+" u.";
+/** cartel en «Cargar guías de Excel» con lo que todavía no se bajó */
+function gxEspera(){const P=UI.pb.P||[];gxCargarPend(60e3);if(!P.length)return"";
+  return'<section class="pn" style="margin-bottom:16px"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-hoja)"></span>Esperando en «Bajar guía» · '+P.length+'</h2><span class="s">Todavía no están en picking</span>'+(SOLO?"":'<a class="btn sm pri" href="#pkbajar">Ir a Bajar guía</a>')+'</div><div class="gxl">'
+    +P.map(x=>'<div class="gxr"><div class="gxa"><b>'+esc(x.cab.zona||"")+'</b><div class="sub">'+esc(x.cab.archivo||"")+'</div></div><div class="gxb"><b>'+fDL(x.cab.fecha)+'</b><div class="sub">'+gxTotal(x)+'</div></div><div class="gxb sub">Cargada el '+esc(pkDH(x.at))+(x.por?'<br>por '+esc(x.por):"")+'</div>'+(canWrite?'<button class="btn sm ghost" data-act="gx-quitar" data-id="'+esc(x.id)+'">Quitar</button>':"<span></span>")+'</div>').join("")+'</div></section>'}
+/** productos del pedido tal como se pidieron (sin los quitados), sumados por código */
+function gxLineas(p){const m={};Object.values(p.pasillos||{}).forEach(x=>Object.values((x&&x.lineas)||{}).forEach(l=>{if(!l||l.quitada||!Number(l.q))return;const c=String(l.c==null?"":l.c),o=m[c]=m[c]||{c,d:l.d||"",ean:l.ean||"",q:0};o.q+=Number(l.q)}));
+  return Object.values(m).sort((a,b)=>a.d.localeCompare(b.d))}
+const gxNombre=s=>String(s||"guia").replace(/[\\/:*?"<>|\u0000-\u001f]+/g," ").replace(/\s+/g," ").trim().slice(0,120)||"guia";
+async function gxBajar(el,id,k){const U=UI.pb,f=(U.L||[]).find(x=>x.id===id&&x.k===k);if(!f)return;el.disabled=true;
+  try{if(f.k){const t=await gxJ("/archivos/"+encodeURIComponent(id)+"/"+k);if(!t)throw new Error("el archivo ya no está guardado");
+      const b=gxDe64(t);await downloads.save({filename:gxNombre(f.nombre),data:f.gz?await gxPasar(b,new DecompressionStream("gzip")):b})}
+    else{const L=gxLineas(U.peds[id]||{});if(!L.length)throw new Error("el pedido no tiene productos");await loadXLSX();
+      const ws=XLSX.utils.aoa_to_sheet([["codigo","descripcion","cantidad","ean"]].concat(L.map(l=>[l.c,l.d,l.q,String(l.ean||"")])));ws["!cols"]=[{wch:12},{wch:48},{wch:10},{wch:16}];
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Guia");
+      await downloads.save({filename:gxNombre(String(f.nombre).split(",")[0].replace(/\.(xlsx?|csv)$/i,"")+" (rearmado)")+".xlsx",data:new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})])})}
+    toast("Excel descargado")}
+  catch(e){if(!e||e.code!=="declined")toast("No se pudo bajar: "+((e&&e.message)||"error"))}
+  finally{el.disabled=false}}
+VIEWS.pkbajar=function(){const U=UI.pb;gxCargar(false);
+  let h=ph(crumb(["Inicio","inicio"],["Bajar guía"]),"Bajar guía",'<button class="btn" data-act="gx-ref">'+IC.list+'Actualizar</button>'+(canWrite?'<button class="btn" data-act="pk-imp">'+IC.up+'Cargar guías de Excel</button>':""),"excel");
+  if(U.err)h+='<div class="banner" style="--b:var(--warn)">'+IC.alert+' <span>No se pudieron leer las guías ('+esc(U.err)+'). Tocá «Actualizar».</span></div>';
+  if(!U.L)return h+'<section class="pn"><div class="none">'+(U.err?"Sin datos.":"Buscando las guías cargadas…")+'</div></section>';
+  const P=U.P||[],dias=[...new Set(U.L.map(x=>x.fecha).concat(P.map(x=>x.cab.fecha)).filter(Boolean))].sort().reverse(),dia=dias.includes(U.dia)?U.dia:"",q=normH(U.q);
+  const E=P.filter(x=>gxPasa(q,dia,gxDeP(x))),sel=E.filter(x=>U.ck[x.id]),L=U.L.filter(x=>gxPasa(q,dia,x)),V=L.slice(0,GX_FILAS);
+  h+='<div class="flt"><input class="q" id="pb_q" type="search" data-ui="pb.q" value="'+esc(U.q)+'" placeholder="Buscar zona, sucursal, guía o archivo…" aria-label="Buscar"><select id="pb_d" data-ui="pb.dia" aria-label="Día">'+opts([["","Todos los días"]].concat(dias.map(d=>[d,fDL(d)])),dia)+'</select></div>';
+  h+='<section class="pn"><div class="pnh"><h2><span class="sw" style="--sw:var(--c-nov)"></span>Para bajar · '+E.length+'</h2><span class="s">Tildá las que van a picking y tocá «Bajar guía»</span></div>'
+    +(E.length?(canWrite?'<div class="gxbar"><label class="gxck"><input type="checkbox" data-act="gx-todas"'+(sel.length===E.length?" checked":"")+(U.bajando?" disabled":"")+'><span>Tildar todas</span></label><button class="btn pri" data-act="gx-bajarg"'+(sel.length&&!U.bajando?"":" disabled")+'>'+IC.dl+(U.bajando?"Bajando…":"Bajar guía"+(sel.length?" ("+sel.length+")":""))+'</button></div>':"")
+      +'<div class="gxl">'+E.map(x=>{const o=gxDeP(x),on=!!U.ck[x.id];return'<div class="gxr esp'+(on?" on":"")+'"><label class="gxck gxa"><input type="checkbox" data-act="gx-ck" data-id="'+esc(x.id)+'"'+(on?" checked":"")+(canWrite&&!U.bajando?"":" disabled")+'><span><b>'+esc(o.zona||"Sin zona")+'</b><span class="sub">'+esc(o.nombre||"")+'</span></span></label><div class="gxb"><b>'+fDL(o.fecha)+'</b> · '+gxTotal(x)+(o.guias.length?'<div class="sub mono">'+esc(gxGuiasT(o.guias))+'</div>':"")+'</div><div class="gxb sub">Cargada el '+esc(pkDH(x.at))+(x.por?'<br>por '+esc(x.por):"")+'</div>'+(canWrite?'<button class="btn sm ghost" data-act="gx-quitar" data-id="'+esc(x.id)+'"'+(U.bajando?" disabled":"")+'>Quitar</button>':"<span></span>")+'</div>'}).join("")+'</div>'
+      :'<div class="none">'+(P.length?"Ninguna guía sin bajar con ese filtro.":"No hay guías esperando. Aparecen acá cuando se carga un Excel en «Cargar guías de Excel».")+'</div>')+'</section>';
+  h+='<section class="pn" style="margin-top:16px"><div class="pnh"><h2><span class="sw" style="--sw:var(--ok)"></span>Ya bajadas a picking · '+L.length+'</h2>'+(V.length<L.length?'<span class="s">Se ven las últimas '+V.length+': buscá o elegí un día</span>':"")+'</div>'
+    +(V.length?'<div class="gxl">'+V.map(x=>'<div class="gxr"><div class="gxa"><b>'+esc(x.zona||"Sin zona")+'</b><div class="sub">'+esc(x.nombre)+(x.k?"":' '+chip("rearmado","warn"))+'</div></div><div class="gxb"><b>'+fDL(x.fecha)+'</b>'+(x.orden?' · Orden N° '+esc(x.orden):"")+(x.guias.length?'<div class="sub mono">'+esc(gxGuiasT(x.guias))+'</div>':"")+'</div><div class="gxb sub">'+(x.at?"Cargada el "+esc(pkDH(x.at)):"")+(x.por?'<br>por '+esc(x.por):"")+'</div><button class="btn sm" data-act="gx-bajar" data-id="'+esc(x.id)+'" data-v="'+esc(x.k)+'" aria-label="Descargar el Excel de '+esc(x.zona)+'">Descargar Excel</button></div>').join("")+'</div>'
+      :'<div class="none">'+(U.L.length?"Ninguna con ese filtro.":"Todavía no se bajó ninguna guía.")+'</div>')+'</section>';
+  if(V.some(x=>!x.k))h+='<p class="sub" style="margin-top:10px"><b>Rearmado:</b> se cargó antes de que el sistema guardara los archivos. El Excel trae los productos y cantidades del pedido, no es el original.</p>';
+  return h};
+/* el número de guías sin bajar del inicio se busca cada 5 minutos como mucho */
+const inicioSinGuias=VIEWS.inicio;VIEWS.inicio=function(){gxCargarPend(300e3);return inicioSinGuias()};
+const gxVisibles=()=>{const U=UI.pb,q=normH(U.q);return(U.P||[]).filter(x=>gxPasa(q,(U.P||[]).some(p=>p.cab.fecha===U.dia)||(U.L||[]).some(p=>p.fecha===U.dia)?U.dia:"",gxDeP(x)))};
+Object.assign(GACT,{"gx-ref":()=>{gxCargar(true);toast("Actualizando…")},
+  "gx-ck":(el,id)=>{UI.pb.ck=Object.assign({},UI.pb.ck,{[id]:!UI.pb.ck[id]});render()},
+  "gx-todas":()=>{const V=gxVisibles(),t=V.every(x=>UI.pb.ck[x.id]);UI.pb.ck=t?{}:Object.fromEntries(V.map(x=>[x.id,true]));render()},
+  "gx-bajarg":()=>{if(!canWrite){toast("Acceso de solo lectura");return}return gxBajarGuias(gxVisibles().filter(x=>UI.pb.ck[x.id]).map(x=>x.id))},
+  "gx-quitar":(el,id)=>{if(!canWrite){toast("Acceso de solo lectura");return}gxQuitar(id)},
+  "gx-bajar":(el,id)=>gxBajar(el,id,el.dataset.v||"")});
 
 /* ================= «escáner»: foto del remito → página escaneada → PDF ================= */
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
@@ -3897,7 +4007,7 @@ VIEWS.ordenes=function(){
   const f=today(),pc0=porCargar(f),sh0=ordSinHoja(),sh=sh0.filter(canalOk);UI.selOrd.forEach(id=>{if(!sh.some(s=>s.id===id))UI.selOrd.delete(id)});
   const pc=Object.assign({},pc0,{zPend:UI.canalF==="Sucursales"?[]:pc0.zPend,sPend:UI.canalF==="Preventa"?[]:pc0.sPend});pc.n=pc.zPend.length+pc.sPend.length;
   const hp=hojasPend().length,ns=UI.selOrd.size;
-  let h=ph(crumb(["Inicio","inicio"],["Logística","logistica"],["Órdenes de carga"]),"Órdenes de carga",newOrden()+'<a class="btn w" href="#pkguias" title="Paso 1: Excel de la guía + zona → picking">'+IC.up+'Cargar guías de Excel</a><a class="btn w" href="#salidas">'+IC.list+'Consultar órdenes emitidas</a>',"orden");
+  let h=ph(crumb(["Inicio","inicio"],["Logística","logistica"],["Órdenes de carga"]),"Órdenes de carga",newOrden()+'<a class="btn w" href="#pkguias" title="Paso 1: Excel de la guía + zona">'+IC.up+'Cargar guías de Excel</a><a class="btn w" href="#salidas">'+IC.list+'Consultar órdenes emitidas</a>',"orden");
   h+='<div class="sumrow"><span class="'+(sh.length?"hl":"")+'"><b>'+sh.length+'</b> sin hoja de ruta</span><span><b>'+pc.n+'</b> programados sin orden</span>'+(hp?'<a href="#hojas"><b>'+hp+'</b> '+(hp===1?"hoja de ruta en curso":"hojas de ruta en curso")+' ›</a>':"")+'</div>';
   h+=canalSeg(sh0.concat(pc0.zPend.map(()=>({canal:"Preventa"})),pc0.sPend.map(()=>({canal:"Sucursales"}))));
   if(!depId())h+='<div class="banner">Elegí el <a href="#" data-act="cfg">punto de partida</a> (localidad del depósito) para que el sistema calcule los km de cada viaje.</div>';
@@ -5611,7 +5721,7 @@ function topBar(){
   $("topRight").innerHTML=dd(IC.plus+'<span class="hide-sm">Nueva</span>',[
     {a:"new-sal",v:"Preventa",i:"truck",t:"Orden de carga · preventa",d:"Zonas, chofer y cobrador",w:1},
     {a:"new-sal",v:"Sucursales",i:"store",t:"Orden de carga · sucursales",d:"Solo chofer",w:1},
-    {a:"pk-imp",i:"up",t:"Cargar guías de Excel",d:"Excel + zona → picking",w:1},
+    {a:"pk-imp",i:"up",t:"Cargar guías de Excel",d:"Excel + zona",w:1},
 "-",
     {a:"new-nov",i:"alert",t:"Registrar novedad",d:"Rechazo, rotura, faltante…",w:1}],{btn:"pri",cls:"w"});
 }
