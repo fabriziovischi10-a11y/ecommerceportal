@@ -414,7 +414,7 @@ function pintarLista(){
 }
 // Secciones que se pueden limitar dentro de una app (por ahora, el Parte diario). Sin marcar ninguna = ve todas.
 const SECCIONES={parte:[["kpi","KPI"],["recepciones-prog","Recepciones Programadas"],["planilla-suc","Entrega de Sucursales"],["entrega-mensual","Entrega Mensual Preventa"],["baja-preventa","Baja Preventa"],["flota-venc","Vencimientos Flota"],["camiones","Recepción Camiones"],["config","Configuración"]],
-  tms:[["guias","Cargar guías de Excel"]]};
+  tms:[["guias","Cargar y bajar guías de Excel"]]};
 const seccDe=(u,app)=>((u.secciones||{})[app]||[]);
 const seccNom=(app,id)=>((SECCIONES[app]||[]).find(x=>x[0]===id)||[id,id])[1];
 function pintarForm(u){
@@ -430,6 +430,7 @@ function pintarForm(u){
     +'<div class="cks">'+APPS.map(a=>'<label class="ck"><input type="checkbox" value="'+esc(a.id)+'"'+(apps.has(a.id)?" checked":"")+'><i style="background:linear-gradient(145deg,'+a.c2+','+a.c1+')"></i>'+esc(a.n)+'</label>').join("")+'</div></div>'
     +secc
     +'<label class="full" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="f-act" style="width:18px;height:18px"'+(!u||u.activo!==false?" checked":"")+'> Usuario activo (si lo desactivás no puede entrar a nada)</label>'
+    +'<label class="full" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="f-comp" style="width:18px;height:18px"'+(u&&u.compartido?" checked":"")+'> Mail compartido: el TMS le pide usuario y contraseña a cada persona</label>'
     +'</div><p class="err" id="f-err"></p>'
     +'<div class="frm-pie">'+(u?'<button class="bp dng" id="f-del">Eliminar usuario</button>':"")+'<div class="der"><button class="bp sec" id="f-cancel">Cancelar</button><button class="bp" id="f-ok">'+(u?"Guardar cambios":"Agregar usuario")+'</button></div></div>';
   const appsIn=()=>$("adm-b").querySelectorAll('.cks:not([data-secc]) input');
@@ -451,7 +452,7 @@ async function guardarUsu(){
   if(!edit.mail&&USU.some(u=>u.mail===mail)){$("f-err").textContent="Ese mail ya está cargado.";return}
   const b=$("f-ok");b.disabled=true;b.textContent="Guardando…";
   const ahora=new Date().toISOString(),quien=PortalAcceso.actual.mail;
-  try{await col().doc(mail).set(Object.assign({nombre:nombre||mail,apps,secciones,activo,actualizado:ahora,actualizadoPor:quien},edit.mail?{}:{creado:ahora,creadoPor:quien}),{merge:true});pintarLista()}
+  try{await col().doc(mail).set(Object.assign({nombre:nombre||mail,apps,secciones,activo,compartido:$("f-comp").checked,actualizado:ahora,actualizadoPor:quien},edit.mail?{}:{creado:ahora,creadoPor:quien}),{merge:true});pintarLista()}
   catch(e){b.disabled=false;b.textContent="Guardar";$("f-err").textContent="No se pudo guardar: "+(e.message||e.code)}
 }
 </script>
