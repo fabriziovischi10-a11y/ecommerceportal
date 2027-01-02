@@ -1861,8 +1861,8 @@ const agingChip=d=>chip(d===0?"de hoy":d===1?"1 día":d+" días",d>=7?"bad":d>=3
 const guiasDe=s=>S.guias.filter(g=>g.salidaId===s.id||(s.guiaIds||[]).includes(g.id)).sort((a,b)=>sucCmp(get("sucursales",a.sucursalId)||{},get("sucursales",b.sucursalId)||{})||String(a.nro).localeCompare(String(b.nro)));
 const gShort=n=>String(n||"").replace(/^(\w+)\s+0*(\d+)$/,"$1 $2");
 /* destino de una guía: sucursal, o zona si es una guía PK de preventa (picking) */
-const gKey=g=>g.sucursalId||(g.zonaId?"z:"+g.zonaId:"");
-const gDestT=k=>String(k||"").startsWith("z:")?zonaT(k.slice(2)):sucT(k);
+const gKey=g=>g.sucursalId||(g.zonaId?"z:"+((g.zonaIds||[]).length?g.zonaIds.join(","):g.zonaId):"");
+const gDestT=k=>String(k||"").startsWith("z:")?k.slice(2).split(",").map(zonaT).join(" + "):sucT(k);
 
 /* ---- lectura del Excel ---- */
 function gDate(v){
@@ -2015,7 +2015,7 @@ function pkHojaInner(s){const canal=s.canal,sel=canal==="Preventa"?(s.zonaIds||[
   if(!L.length)return'<span class="mu">No hay pedidos de picking libres para '+(canal==="Preventa"?"esta zona":"estas sucursales")+'. Se cargan en <a href="#pkguias">Cargar guías de Excel</a>.</span>';
   return'<div class="gsuc">'+L.map(({p,r})=>{const va=p.ordenId===s.id,st=va?chip("Va en este camión","info"):chip(pkCtlTxt(r),r.controlado?"ok":/^control/.test(r.etapa)?"vio":"warn"),PM=pkMotivos(p);
       return'<label class="gck"><input type="checkbox" name="pkhoja" value="'+esc(p.id)+'"'+(va?" checked":"")+(ed?"":" disabled")+'><span><b>'+esc(pkDestN(p))+'</b>'+(pkGuiaTxt(p)?' <span class="mono">· Guía '+esc(pkGuiaTxt(p))+'</span>':"")+'</span><span class="mu">'+fDL(p.fecha)+(p.archivo?" · "+esc(p.archivo):"")+'</span>'
-        +'<span class="mu">'+pl(r.lin,"renglón","renglones")+' · '+fN(r.tom)+' de '+fN(r.uni)+' u. piqueadas</span>'+st+(r.falt?chip(pl(r.falt,"faltante","faltantes"),"bad"):"")
+        +'<span class="mu">'+pl(r.lin,"renglón","renglones")+' · '+fN(r.tom)+' de '+fN(r.uni)+' u. piqueadas</span>'+st+pkZonasFuera(p,canal,sel)+(r.falt?chip(pl(r.falt,"faltante","faltantes"),"bad"):"")
         +(r.controlado&&r.controladores.length?'<span class="mu">Controló: '+esc(r.controladores.join(" y "))+'</span>':"")
         +(!va&&!r.controlado?'<span class="mu" style="color:var(--warn);flex-basis:100%">'+(!r.listo?"Todavía en picking: "+r.N+" de "+r.M+" pasillos.":"Piqueado pero todavía sin controlar.")+' Si lo tildás, sale con lo piqueado hasta ahora.</span>':"")
         +(PM.length?'<span style="flex-basis:100%">'+pkMotivosHtml(PM,4)+'</span>':"")+(()=>{const EC=pkErrCtl(p);return EC.length?'<span style="flex-basis:100%">'+pkErrCtlHtml(EC,4)+'</span>':""})()+'</label>'}).join("")+'</div>'
@@ -2233,20 +2233,23 @@ function pkGuiaItems(p){const out=[];let sinTomar=0,faltantes=0;const CL=pkCtlLi
     if(n<q)faltantes++;if(n<=0)return;
     const it={c:String(l.c==null?"":l.c),d:String(l.d||""),q:n,r:cat[0]||"",sr:cat[1]||""};if(n!==q)it.pedido=q;if(n<q){const m=(CL[lk]&&CL[lk].motivoFalta)||l.motivo;if(m)it.motivo=String(m)}if(marca){it.sinPiquear=true;sinTomar++}out.push(it)}));
   out.sort((a,b)=>String(a.r).localeCompare(String(b.r))||String(a.d).localeCompare(String(b.d)));return{items:out,sinTomar,faltantes}}
+/* 2027-01-02: un mismo Excel puede ser para hasta 3 zonas → zonaIds:[…]; zonaId sigue siendo la primera */
+const pkZonas=p=>p&&p.zonaIds&&p.zonaIds.length?p.zonaIds:p&&p.zonaId?[p.zonaId]:[];
 const pkGuiaTxt=p=>{if(!p)return"";if(p.guiaNro)return String(p.guiaNro);const G=p.guiasNro||[];return G.slice(0,3).join(", ")+(G.length>3?" …":"")},
   pkDestN=p=>p?(p.zona||(p.destinos||[])[0]||(p.zonaId?zonaT(p.zonaId):p.sucursalId?sucT(p.sucursalId):p.id)):"";
 const pkGuiaNro=p=>p.guiaNro?String(p.guiaNro).slice(0,60):"PK-"+(slug(pkDestN(p)).slice(0,28)||"PEDIDO")+"-"+String(p.fecha||"").split("-").reverse().join("-");
 const pkGuiaId=pedId=>"g-pk-"+slug(pedId);
 function pkGuiaDoc(p,salId,quien){const r=pkGuiaItems(p),its=r.items,k=pkCtl(p);
-  return{nro:pkGuiaNro(p),fecha:p.fecha||today(),depde:"",depa:"",sucursalId:p.sucursalId||"",zonaId:p.zonaId||"",concepto:"Picking"+(p.archivo?" · "+p.archivo:""),usuario:quien||"",items:its,
+  return{nro:pkGuiaNro(p),fecha:p.fecha||today(),depde:"",depa:"",sucursalId:p.sucursalId||"",zonaId:p.zonaId||"",zonaIds:pkZonas(p),concepto:"Picking"+(p.archivo?" · "+p.archivo:""),usuario:quien||"",items:its,
     rubros:[...new Set(its.map(i=>i.r).filter(Boolean))],unidades:its.reduce((t,i)=>t+(Number(i.q)||0),0),importe:0,lineas:its.length,archivo:p.archivo||"",
     picking:{pedidoId:p.id,sinPiquear:r.sinTomar,faltantes:r.faltantes,guiasNro:(p.guiasNro||[]).slice(0,60),controladores:k.controladores,controlEtapa:k.etapa,controlDif:k.dif,controlCorr:k.corr,parciales:pkMotivos(p).slice(0,120).map(o=>({c:o.c,d:o.d,pedido:o.pedido,va:o.va,motivo:o.motivo,por:o.por})),erroresCtl:pkErrCtl(p).slice(0,120).map(o=>({c:o.c,d:o.d,ctl:o.ctl,fin:o.fin,mas:o.mas,E:o.E}))},estado:"Asignada",salidaId:salId}}
 /* «Controló: Ana» de una guía PK (vacío si no tiene control) */
 const pkCtlGuia=g=>g&&g.picking&&(g.picking.controladores||[]).length?"Controló: "+g.picking.controladores.join(" y ")+(g.picking.controlEtapa&&g.picking.controlEtapa!=="controlado"?" (control sin terminar)":""):"";
 /* candidatos para la orden: pedidos de Excel de esas zonas (Preventa) o sucursales (Sucursales), libres o ya vinculados a esta orden */
 function pkCandidatos(peds,canal,sel,sid){return Object.values(peds||{}).filter(p=>p&&p.id&&p.origen==="excel"&&p.pasillos&&(!p.ordenId||(sid&&p.ordenId===sid))
-    &&((sid&&p.ordenId===sid)||(canal==="Preventa"?(p.zonaId&&sel.includes(p.zonaId)):(p.sucursalId&&sel.includes(p.sucursalId)))))
+    &&((sid&&p.ordenId===sid)||(canal==="Preventa"?pkZonas(p).some(z=>sel.includes(z)):(p.sucursalId&&sel.includes(p.sucursalId)))))
   .sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.id).localeCompare(String(b.id)))}
+const pkZonasFuera=(p,canal,sel)=>{const F=canal==="Preventa"?pkZonas(p).filter(z=>!sel.includes(z)):[];return F.length?'<span class="mu" style="color:var(--warn);flex-basis:100%">Este pedido también es de '+esc(F.map(zonaT).join(" y "))+', que no está en esta orden. Si lo tildás, va entero en este camión.</span>':""};
 const pkOnDef=(p,sid,ck)=>ck[p.id]!==undefined?ck[p.id]:(sid&&p.ordenId===sid)?true:pkResumen(p).controlado;   // por defecto solo los CONTROLADOS
 function pkPanel(peds,err,canal,sel,sid,ck){const qu=canal==="Preventa"?"esta zona":"estas sucursales";
   let h='<div class="fsec">Pedidos de picking de '+qu+' <span class="mu" style="font-weight:500">· tildá los que van en este camión; al grabar se arman sus guías con lo piqueado</span></div>';
@@ -2258,7 +2261,7 @@ function pkPanel(peds,err,canal,sel,sid,ck){const qu=canal==="Preventa"?"esta zo
   return h+'<div class="gsuc">'+L.map(p=>{const r=pkResumen(p),on=pkOnDef(p,sid,ck);
     const st=p.ordenId&&p.ordenId===sid?chip("Ya va en esta orden","info"):chip(pkCtlTxt(r),r.controlado?"ok":/^control/.test(r.etapa)?"vio":"warn");
     return'<label class="gck"><input type="checkbox" name="pkped" value="'+esc(p.id)+'"'+(on?" checked":"")+'><span><b>'+esc(pkDestN(p))+'</b>'+(pkGuiaTxt(p)?' <span class="mono">· Guía '+esc(pkGuiaTxt(p))+'</span>':"")+'</span><span class="mu">'+fDL(p.fecha)+(p.archivo?" · "+esc(p.archivo):"")+'</span>'
-      +'<span class="mu">'+pl(r.lin,"renglón","renglones")+' · '+fN(r.tom)+' de '+fN(r.uni)+' u. piqueadas</span>'+st+(r.falt?chip(pl(r.falt,"faltante","faltantes"),"bad"):"")
+      +'<span class="mu">'+pl(r.lin,"renglón","renglones")+' · '+fN(r.tom)+' de '+fN(r.uni)+' u. piqueadas</span>'+st+pkZonasFuera(p,canal,sel)+(r.falt?chip(pl(r.falt,"faltante","faltantes"),"bad"):"")
       +(()=>{const PM=pkMotivos(p);return PM.length?'<span style="flex-basis:100%">'+pkMotivosHtml(PM,6)+'</span>':""})()+(()=>{const EC=pkErrCtl(p);return EC.length?'<span style="flex-basis:100%">'+pkErrCtlHtml(EC,6)+'</span>':""})()
       +(r.controlado&&r.controladores.length?'<span class="mu">Controló: '+esc(r.controladores.join(" y "))+(r.ctlCorr?" · "+pl(r.ctlCorr,"corregido","corregidos"):"")+(r.ctlDif?" · "+r.ctlDif+" con diferencia":"")+'</span>':"")
       +(!r.listo&&!(p.ordenId&&p.ordenId===sid)?'<span class="mu" style="color:var(--warn);flex-basis:100%">Todavía en picking: '+r.N+' de '+r.M+' pasillos. Si lo tildás, los renglones sin piquear van con la cantidad pedida y quedan marcados.</span>'
@@ -2366,7 +2369,7 @@ const pkSucOpts=v=>S.sucursales.filter(x=>isActive(x)||x.id===v).slice().sort(su
 let PK_ECOZ=null;
 async function pkEcoZonas(){if(PK_ECOZ)return PK_ECOZ;const d=window.ECO?await window.ECO.doc("meta/zonas").get():null;PK_ECOZ=((d&&d.exists&&d.data().list)||[]).map(z=>[z.id,z.nombre||z.id]);return PK_ECOZ}
 function formPkImp(prev){let files=[],M=null,mErr="";
-  const v=prev?{modo:prev.canal==="Ecommerce"?"Ecommerce":prev.sucursalId&&!prev.zonaId?"Sucursal":"Zona",ecoZonaId:prev.ecoZonaId||"",zonaId:prev.zonaId||"",sucursalId:prev.sucursalId||"",guiaNro:prev.guiaNro||(prev.guiasNro||[]).join(", "),fecha:prev.fecha||today()}:{modo:"Zona",fecha:today()};
+  const v=prev?{modo:prev.canal==="Ecommerce"?"Ecommerce":prev.sucursalId&&!prev.zonaId?"Sucursal":"Zona",ecoZonaId:prev.ecoZonaId||"",zonaId:pkZonas(prev)[0]||"",zonaId2:pkZonas(prev)[1]||"",zonaId3:pkZonas(prev)[2]||"",sucursalId:prev.sucursalId||"",guiaNro:prev.guiaNro||(prev.guiasNro||[]).join(", "),fecha:prev.fecha||today()}:{modo:"Zona",fecha:today()};
   const lineas=()=>files.filter(f=>f.P).flatMap(f=>f.P.lineas),guiasN=()=>[...new Set(files.filter(f=>f.P).flatMap(f=>f.P.guias.map(g=>g.nro)))];
   let rep=null,turno=0;
   const nuevoDe=(fecha,gTxt)=>({huellas:files.map(f=>f.h).filter(Boolean),guias:guiasN().concat(String(gTxt||"").split(/[,;]+/)),lineas:lineas(),archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),fecha});
@@ -2387,11 +2390,11 @@ function formPkImp(prev){let files=[],M=null,mErr="";
     fields:[{k:"archivo",label:"Excel de la guía",type:"file",multiple:true,accept:".xls,.xlsx,.csv",full:true},
       {k:"modo",label:"Para",type:"seg",options:["Zona","Sucursal","Ecommerce"],two:true,help:"Zona de preventa (las del TMS), sucursal o zona de Ecommerce"},{k:"fecha",label:"Fecha",type:"date",req:true},
       {k:"ecoZonaId",label:"Zona de Ecommerce",type:"select",blank:"Elegí la zona de Ecommerce",full:true,options:()=>(PK_ECOZ||[]).concat(v.ecoZonaId&&!(PK_ECOZ||[]).some(x=>x[0]===v.ecoZonaId)?[[v.ecoZonaId,(prev&&prev.zona)||v.ecoZonaId]]:[]),help:"Las zonas de la app de Ecommerce. El link de seguimiento del cliente pasa a «Estamos preparando tu pedido» cuando empieza este picking."},
-      {k:"zonaId",label:"Zona",type:"select",blank:"Elegí la zona",full:true,options:()=>pkZonaOpts(v.zonaId),help:"Las zonas del TMS: al armar la orden de carga y elegir esta zona, aparece este pedido."},
+      {k:"zonaId",label:"Zona",type:"select",blank:"Elegí la zona",options:()=>pkZonaOpts(v.zonaId)},{k:"zonaId2",label:"2.ª zona (opcional)",type:"select",blank:"Ninguna",options:()=>pkZonaOpts(v.zonaId2)},{k:"zonaId3",label:"3.ª zona (opcional)",type:"select",blank:"Ninguna",options:()=>pkZonaOpts(v.zonaId3)},
       {k:"sucursalId",label:"Sucursal",type:"select",blank:"Elegí la sucursal",full:true,options:()=>pkSucOpts(v.sucursalId)},
       {k:"guiaNro",label:"N° de guía",full:true,ph:"Ej.: 0001-00012345",help:"El número de la guía de la sucursal: aparece en Picking, en Control y en el TMS. Si son varias, separalas con coma."},
       {k:"pkprev",type:"html",cls:"guiabox"}],
-    after:F=>{const modo=()=>{const m=(F.querySelector('input[name="modo"]:checked')||{}).value||"Zona";F.querySelector('[data-f="zonaId"]').hidden=m!=="Zona";F.querySelector('[data-f="sucursalId"]').hidden=m!=="Sucursal";F.querySelector('[data-f="guiaNro"]').hidden=m!=="Sucursal";F.querySelector('[data-f="ecoZonaId"]').hidden=m!=="Ecommerce"};
+    after:F=>{const modo=()=>{const m=(F.querySelector('input[name="modo"]:checked')||{}).value||"Zona";["zonaId","zonaId2","zonaId3"].forEach(k=>F.querySelector('[data-f="'+k+'"]').hidden=m!=="Zona");F.querySelector('[data-f="sucursalId"]').hidden=m!=="Sucursal";F.querySelector('[data-f="guiaNro"]').hidden=m!=="Sucursal";F.querySelector('[data-f="ecoZonaId"]').hidden=m!=="Ecommerce"};
       pkEcoZonas().then(L=>{const sel=F.elements.ecoZonaId;if(!sel)return;const cur=sel.value||v.ecoZonaId||"";sel.innerHTML='<option value="">Elegí la zona de Ecommerce</option>'+L.map(([id,n])=>'<option value="'+esc(id)+'"'+(id===cur?" selected":"")+'>'+esc(n)+'</option>').join("");if(!cur&&L.length===1)sel.value=L[0][0]}).catch(()=>{});
       F.querySelectorAll('input[name="modo"]').forEach(r=>r.addEventListener("change",modo));modo();draw();
       pkMaestro().then(x=>{M=x;draw()}).catch(e=>{mErr=e.message;draw()});
@@ -2414,10 +2417,10 @@ function formPkImp(prev){let files=[],M=null,mErr="";
       const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);gxReg("re-envió el Excel",{id,zona:cab.zona,archivo:cab.archivo});UI.pk.t=0;pkCargarLista(true);
         MF.ok=(f.nuevo?"Pedido de Ecommerce enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+gxAviso(sinGuardar);
         if(UI.route!=="pkguias")location.hash="#pkguias";return}
-      const z=d.modo!=="Sucursal";if(z&&!d.zonaId){ferr("Elegí la zona.");return false}if(!z&&!d.sucursalId){ferr("Elegí la sucursal.");return false}
+      const z=d.modo!=="Sucursal",ZS=z?[d.zonaId,d.zonaId2,d.zonaId3].filter(Boolean):[];if(z&&!d.zonaId){ferr("Elegí la zona.");return false}if(new Set(ZS).size<ZS.length){ferr("Elegiste dos veces la misma zona.");return false}if(!z&&!d.sucursalId){ferr("Elegí la sucursal.");return false}
       const gTxt=String(d.guiaNro||"").trim();if(!z&&!gTxt){ferr("Poné el número de guía de la sucursal.");return false}
-      const dest=z?zonaT(d.zonaId):sucT(d.sucursalId),G=[...new Set((z?[]:gTxt.split(/[,;\s]+/).filter(Boolean)).concat(guiasN()))],id=prev?prev.id:(z?"z_"+pkKey(d.zonaId):"s_"+pkKey(d.sucursalId))+"_"+Date.now();
-      const cab={huellas:nv.huellas,origen:"excel",canal:z?"Preventa":"Sucursales",zonaId:z?d.zonaId:null,zona:dest,sucursalId:z?null:d.sucursalId,destinos:[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:G.length?G.slice(0,200):null,guiaNro:z?null:gTxt.slice(0,120)};
+      const dest=z?ZS.map(zonaT).join(" + "):sucT(d.sucursalId),G=[...new Set((z?[]:gTxt.split(/[,;\s]+/).filter(Boolean)).concat(guiasN()))],id=prev?prev.id:(z?"z_"+pkKey(d.zonaId):"s_"+pkKey(d.sucursalId))+"_"+Date.now();
+      const cab={huellas:nv.huellas,origen:"excel",canal:z?"Preventa":"Sucursales",zonaId:z?d.zonaId:null,zonaIds:z?ZS:null,zona:dest,sucursalId:z?null:d.sucursalId,destinos:z?ZS.map(zonaT):[dest],fecha:d.fecha,archivo:files.filter(f=>f.P).map(f=>f.P.archivo).join(", ").slice(0,300),guiasNro:G.length?G.slice(0,200):null,guiaNro:z?null:gTxt.slice(0,120)};
       if(!prev){await gxEsperar(id,cab,L);gxReg("cargó el Excel",{id,zona:cab.zona,archivo:cab.archivo});const sin=await gxGuardar(id,files,cab);UI.pb.tp=0;gxCargarPend(0);MF.ok="Guía cargada · falta bajarla a picking en «Bajar guía»"+gxAviso(sin);if(!["pkguias","pkbajar"].includes(UI.route))location.hash="#pkguias";return}
       const f=await pkGuardarPedido(id,cab,L),sinGuardar=await gxGuardar(id,files,cab);gxReg("re-envió el Excel",{id,zona:cab.zona,archivo:cab.archivo});UI.pk.t=0;pkCargarLista(true);
       MF.ok=(f.nuevo?"Pedido enviado a picking · ":"Picking actualizado · ")+pl(f.pasillos,"pasillo","pasillos")+(f.nuevo?"":[f.nuevas?" · "+pl(f.nuevas,"línea nueva","líneas nuevas"):"",f.cambiadas?" · "+f.cambiadas+" con otra cantidad":"",f.quitadas?" · "+pl(f.quitadas,"quitada","quitadas"):""].join(""))+gxAviso(sinGuardar);
