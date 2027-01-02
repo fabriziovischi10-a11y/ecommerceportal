@@ -413,14 +413,15 @@ function pintarLista(){
   $("adm-b").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>pintarForm(USU.find(u=>u.mail===b.dataset.ed)));
 }
 // Secciones que se pueden limitar dentro de una app (por ahora, el Parte diario). Sin marcar ninguna = ve todas.
-const SECCIONES={parte:[["kpi","KPI"],["recepciones-prog","Recepciones Programadas"],["planilla-suc","Entrega de Sucursales"],["entrega-mensual","Entrega Mensual Preventa"],["baja-preventa","Baja Preventa"],["flota-venc","Vencimientos Flota"],["camiones","Recepción Camiones"],["config","Configuración"]]};
+const SECCIONES={parte:[["kpi","KPI"],["recepciones-prog","Recepciones Programadas"],["planilla-suc","Entrega de Sucursales"],["entrega-mensual","Entrega Mensual Preventa"],["baja-preventa","Baja Preventa"],["flota-venc","Vencimientos Flota"],["camiones","Recepción Camiones"],["config","Configuración"]],
+  tms:[["guias","Cargar guías de Excel"]]};
 const seccDe=(u,app)=>((u.secciones||{})[app]||[]);
 const seccNom=(app,id)=>((SECCIONES[app]||[]).find(x=>x[0]===id)||[id,id])[1];
 function pintarForm(u){
   edit=u||{};
   const apps=new Set((u&&u.apps)||[]);
   const secc=Object.keys(SECCIONES).map(app=>{const sel=new Set(u?seccDe(u,app):[]);
-    return '<div class="full" data-sbox="'+app+'"'+(apps.has(app)?"":" hidden")+'><div style="font-weight:700;font-size:13.5px;color:#3d4a63;margin:2px 0 6px">Secciones de '+esc(appDe(app).n)+' que puede ver <span style="font-weight:600;color:#5a6880">· si no marcás ninguna, ve todas</span></div>'
+    return '<div class="full" data-sbox="'+app+'"'+(apps.has(app)?"":" hidden")+'><div style="font-weight:700;font-size:13.5px;color:#3d4a63;margin:2px 0 6px">Secciones de '+esc(appDe(app).n)+' que puede ver <span style="font-weight:600;color:#5a6880">· si no marcás ninguna, ve todo</span></div>'
       +'<div class="cks" data-secc="'+app+'">'+SECCIONES[app].map(([id,n])=>'<label class="ck"><input type="checkbox" value="'+esc(id)+'"'+(sel.has(id)?" checked":"")+'>'+esc(n)+'</label>').join("")+'</div></div>'}).join("");
   $("adm-b").innerHTML='<div class="frm">'
     +'<label>Nombre<input id="f-nom" value="'+esc((u&&u.nombre)||"")+'" placeholder="Ej.: Juan Pérez"></label>'
